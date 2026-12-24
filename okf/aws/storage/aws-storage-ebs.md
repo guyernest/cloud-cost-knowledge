@@ -1,0 +1,50 @@
+---
+type: "ServiceGuide"
+title: "Amazon EBS Cost Optimization Best Practices"
+description: "Helps cut EBS costs from volume type mismatches, orphaned volumes, over-provisioned IOPS and accumulating snapshots."
+status: "unverified"
+tags: ["storage", "prices-as-of-2026-04-03"]
+sources:
+  - resource: "urn:cost-coach:knowledge:storage/ebs"
+tree_path: "storage/ebs"
+aliases: ["Amazon Elastic Block Store", "Amazon EBS", "EBS"]
+usage_types: ["EBS:VolumeUsage", "EBS:VolumeUsage.gp3", "EBS:VolumeUsage.io2", "EBS:SnapshotUsage"]
+related_patterns: []
+prices_as_of: "2026-04-03"
+---
+**Also known as:** Amazon Elastic Block Store, Amazon EBS, EBS
+
+**Cost Explorer usage types:** `EBS:VolumeUsage`, `EBS:VolumeUsage.gp3`, `EBS:VolumeUsage.io2`, `EBS:SnapshotUsage`
+
+*Prices as of 2026-04-03; check the AWS pricing page.*
+
+## Top Cost Drivers
+
+1. **Volume type mismatch** — gp2 volumes cost 20% more than gp3 at the same baseline performance. io1/io2 volumes at $0.125/GB/month + $0.065/provisioned IOPS/month are dramatically more expensive than gp3 — yet many workloads don't need provisioned IOPS.
+2. **Orphaned volumes** — Volumes that remain after instance termination (`DeleteOnTermination: false`) incur storage charges indefinitely. These are invisible in EC2 console unless you check the Volumes panel.
+3. **Over-provisioned io2 IOPS** — Each provisioned IOPS costs $0.065/month. A volume provisioned at 10,000 IOPS but consistently using 2,000 wastes $520/month in unused IOPS.
+4. **Snapshot accumulation** — Snapshots cost $0.05/GB/month (incremental). Automated backup policies that never clean up old snapshots grow linearly. A 500 GB volume with 30 daily snapshots can cost $750/month in snapshot storage.
+
+## Quick Wins
+
+1. **Migrate gp2 to gp3** — gp3 is 20% cheaper ($0.08/GB/month vs $0.10/GB/month) and includes 3,000 IOPS + 125 MB/s throughput baseline (same as gp2). Migration is a live, no-downtime operation via `ModifyVolume`. No reason to stay on gp2.
+2. **Delete orphaned volumes** — Run `aws ec2 describe-volumes --filters Name=status,Values=available` to find unattached volumes. Each available volume incurs full storage charges with zero value. Review and delete or snapshot them.
+3. **Review io2 IOPS provisioning** — Check CloudWatch `VolumeReadOps` and `VolumeWriteOps` over 14 days. If peak IOPS is < 50% of provisioned, reduce the provisioned IOPS. Consider switching to gp3 with provisioned IOPS (up to 16,000 IOPS at $0.005/IOPS/month — 13x cheaper than io2 per IOPS).
+4. **Set snapshot lifecycle policies** — Use Amazon Data Lifecycle Manager (DLM) to automatically create and delete snapshots on a schedule. Set retention to 7 days for dev, 30 days for staging, and 90 days for production.
+
+## Optimization Strategies
+
+1. **Use gp3 with provisioned IOPS for mid-range workloads** — gp3 supports up to 16,000 IOPS at $0.005/provisioned IOPS/month. A 500 GB gp3 volume with 10,000 IOPS costs $40 (storage) + $35 (7,000 IOPS above free 3,000) = $75/month. The same on io2 costs $62.50 (storage) + $650 (IOPS) = $712.50/month — nearly 10x more.
+
+2. **Archive infrequent snapshots to EBS Snapshots Archive** — Archive tier costs $0.0125/GB/month (75% cheaper than standard snapshots). Snapshots must be restored before use (24-72 hours). Appropriate for compliance snapshots retained > 90 days that are rarely accessed.
+
+3. **Enable EBS-optimized instances** — Modern instance types (c5, m5, r5 and later) are EBS-optimized by default with dedicated bandwidth to EBS. Older instance types without EBS optimization share network bandwidth with EBS, leading to inconsistent I/O and potentially requiring larger volume types to compensate.
+
+4. **Use `st1` or `sc1` for sequential throughput workloads** — Throughput-optimized HDD (`st1`, $0.045/GB/month) and Cold HDD (`sc1`, $0.015/GB/month) are dramatically cheaper for sequential access patterns like log processing, data warehousing, and streaming workloads. Not suitable for random I/O.
+
+## Monitoring Checklist
+
+- Review `aws ec2 describe-volumes --filters Name=status,Values=available` monthly for orphaned volumes.
+- Monitor `VolumeQueueLength` — consistently > 1 indicates the volume type may be undersized. Consistently 0 with high provisioned IOPS indicates over-provisioning.
+- Track snapshot count and total size per volume using `aws ec2 describe-snapshots --owner-ids self`.
+- Check Cost Explorer for `EBS:VolumeUsage.gp2` — any remaining gp2 volumes are migration candidates.

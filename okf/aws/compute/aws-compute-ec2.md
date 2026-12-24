@@ -1,0 +1,82 @@
+---
+type: "ServiceGuide"
+title: "Amazon EC2 Cost Optimization Best Practices"
+description: "Best practices for optimizing Amazon EC2 costs including instances, EBS, and Elastic IPs"
+status: "unverified"
+tags: ["compute", "prices-as-of-2026-04-21"]
+sources:
+  - resource: "urn:cost-coach:knowledge:compute/ec2"
+tree_path: "compute/ec2"
+aliases: ["Amazon EC2", "Amazon Elastic Compute Cloud - Compute", "EC2"]
+usage_types: ["BoxUsage", "ElasticIP:IdleAddress"]
+related_patterns: ["right-sizing", "savings-plans"]
+prices_as_of: "2026-04-21"
+---
+**Also known as:** Amazon EC2, Amazon Elastic Compute Cloud - Compute, EC2
+
+**Cost Explorer usage types:** `BoxUsage`, `ElasticIP:IdleAddress`
+
+**Shared with other services:** `EBS:VolumeUsage`
+
+## Top Cost Drivers
+
+1. **On-demand instance hours** — The default pricing model. Instances running 24/7 on-demand with no commitment are the most expensive option. In us-east-1, a `c5.xlarge` costs approximately $0.17/hour ($124/month), while a 1-year Savings Plan reduces this to approximately $0.10/hour ($73/month).
+2. **EBS volumes and snapshots** — EBS volumes persist independently of instances. Stopped instances still incur EBS storage charges. gp3 volumes cost $0.08/GB/month; io2 volumes cost $0.125/GB/month + $0.065/IOPS/month above 3,000 IOPS. Snapshots cost $0.05/GB/month (incremental after the first).
+3. **Data transfer** — Inter-AZ data transfer costs $0.01/GB each way. Internet-egress data transfer ranges from $0.009 to $0.09/GB depending on volume tier. NAT Gateway adds $0.045/GB processed on top of EC2 data transfer.
+4. **Elastic IP addresses** — Unattached Elastic IPs cost $0.005/hour ($3.60/month each). Elastic IPs attached to running instances are free. Unused EIPs from terminated instances accumulate silently.
+5. **Dedicated Hosts / Dedicated Instances** — Single-tenant hardware significantly increases costs and should only be used when required for compliance (e.g., BYOL licensing, regulatory isolation).
+
+*Prices as of 2026-04-21; check the AWS pricing page.*
+
+Prices vary by region and instance family.
+
+## Quick Wins
+
+1. **Terminate stopped instances with orphaned EBS volumes** — Use Cost Explorer to find EC2 stopped instance charges. For each stopped instance, evaluate whether it can be terminated. AMI the instance first if the disk state may be needed. Savings: eliminates EBS volume costs for unused instances.
+2. **Delete orphaned EBS snapshots** — Run `aws ec2 describe-snapshots --owner-ids self` and audit snapshots older than 90 days with no associated AMI or instance. Remove unused snapshots to eliminate per-GB snapshot costs.
+3. **Release unused Elastic IPs** — Run `aws ec2 describe-addresses --query 'Addresses[?AssociationId==null]'` to find unattached EIPs. Release them immediately. Each unattached EIP costs $3.60/month.
+4. **Switch gp2 volumes to gp3** — gp3 is 20% cheaper than gp2 at the same baseline performance (3,000 IOPS, 125 MB/s throughput included). Migration is a live operation with no downtime required.
+
+## Optimization Strategies
+
+1. **Use Compute Savings Plans for flexible coverage** — Compute Savings Plans apply to any EC2 instance family, region, OS, and tenancy, as well as AWS Fargate and Lambda. A 1-year Compute Savings Plan offers approximately 40% savings over on-demand; a 3-year plan offers approximately 55%. Unlike EC2 Instance Savings Plans, Compute Savings Plans automatically apply as you change instance types.
+
+2. **EC2 Savings Plans vs. Reserved Instances** — If your workload uses a specific instance family in a fixed region, EC2 Instance Savings Plans offer slightly higher savings than Compute Savings Plans (approximately 5% more). Reserved Instances also offer high savings but are less flexible. Use the AWS Cost Explorer Savings Plans recommendations tool to find the optimal commitment level.
+
+3. **Spot Instances for stateless and batch workloads** — Spot Instances offer up to 90% discount over on-demand pricing. They are suitable for fault-tolerant, stateless, or interruptible workloads: CI/CD build agents, batch processing, EMR clusters, and development/test environments. Use Spot with Auto Scaling groups and Spot Fleet with `capacity-optimized` allocation strategy to minimize interruptions.
+
+4. **Migrate to Graviton (arm64)** — AWS Graviton3-based instances (c7g, m7g, r7g) are approximately 20% cheaper than equivalent x86 instances (c6i, m6i, r6i) for the same vCPU and memory. Many workloads can be migrated without code changes (compiled languages may need recompilation; container images need arm64 builds).
+
+5. **Right-size using AWS Compute Optimizer** — Enable Compute Optimizer (free service) to get per-instance rightsizing recommendations based on 14 days of CloudWatch metrics. Target utilization: 60-80% CPU average. Instances at < 10% average CPU are significantly oversized.
+
+6. **Schedule dev/test instances** — Use AWS Instance Scheduler or EventBridge + Lambda to automatically stop development and test instances outside working hours (e.g., 8 AM to 6 PM weekdays only). A dev environment running 10 hours/day, 5 days/week uses 40% of a 24/7 schedule.
+
+## Monitoring Checklist
+
+- Enable AWS Compute Optimizer and review recommendations monthly. Look for instances with "Over-provisioned" flags.
+- Monitor average CPU utilization in CloudWatch for instances < 10% over 7 days — these are rightsizing candidates.
+- Set a CloudWatch alarm on `EBSReadBytes` and `EBSWriteBytes` for io2/io1 volumes to verify provisioned IOPS are actually being used (idle provisioned IOPS are wasted spend).
+- Review data transfer charges monthly in Cost Explorer with usage type group-by. Isolate `DataTransfer-Regional-Bytes` (inter-AZ) vs `DataTransfer-Out-Bytes` (internet) to identify optimization targets.
+- Review `aws ec2 describe-volumes --filters Name=status,Values=available` monthly to find unattached EBS volumes. Available (unattached) volumes incur storage charges with no value.
+- Check Savings Plans utilization in the Cost Explorer Savings Plans console. Plans with < 80% utilization are over-committed; increase usage or sell unused RIs in the Marketplace.
+
+## Cost Calculation Reference
+
+| Item | Unit | Approximate Price (us-east-1) |
+|------|------|-------------------------------|
+| c5.xlarge on-demand | per hour | ~$0.17 |
+| c5.xlarge 1-yr Savings Plan | per hour | ~$0.10 |
+| gp3 EBS storage | per GB/month | $0.08 |
+| io2 EBS storage | per GB/month | $0.125 |
+| EBS snapshot | per GB/month | $0.05 |
+| Elastic IP (unattached) | per hour | $0.005 |
+| Inter-AZ data transfer | per GB (each way) | $0.01 |
+| Internet egress (first 10 TB) | per GB | $0.09 |
+
+Prices vary by region and instance family. Verify at https://aws.amazon.com/ec2/pricing/
+
+## See also
+
+- [Right-Sizing: Cross-Service Compute Optimization](../cross-service/aws-cross-service-right-sizing.md) (Right-sizing)
+- [AWS Savings Plans: Commit for Compute Discounts](../cross-service/aws-cross-service-savings-plans.md) (Savings Plans)
+- [NAT Gateway Cost Optimization](../networking/aws-networking-nat-gateway.md) (NAT Gateway)
