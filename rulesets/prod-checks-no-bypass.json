@@ -1,0 +1,26 @@
+{
+  "name": "okf-prod-required-checks",
+  "target": "branch",
+  "enforcement": "active",
+  "bypass_actors": [],
+  "conditions": {
+    "ref_name": {
+      "include": ["refs/heads/prod"],
+      "exclude": []
+    }
+  },
+  "rules": [
+    {
+      "type": "required_status_checks",
+      "parameters": {
+        "required_status_checks": [
+          { "context": "okf-check", "integration_id": 15368 },
+          { "context": "okf-secret-scan", "integration_id": 15368 }
+        ],
+        "strict_required_status_checks_policy": true
+      }
+    },
+    { "type": "non_fast_forward" },
+    { "type": "deletion" }
+  ]
+}
