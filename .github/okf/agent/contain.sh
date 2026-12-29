@@ -4,9 +4,11 @@
 # everything the model could have changed is treated as hostile, and the job only goes on with files it staged
 # BEFORE the model ran.
 #
-#   contain.sh stage             (before the model; run from the checkout) copies workspace.sh, contain.sh and
-#                                session-check.py into $RUNNER_TEMP/okf-trusted/ (files and directory mode 0555).
-#                                Every step after the model runs those copies, never a file in the workspace.
+#   contain.sh stage             (before the model; run from the checkout) copies workspace.sh, contain.sh,
+#                                session-check.py and ../secret-scan.sh (mode 0555), and .okf/gitleaks.lock and
+#                                .okf/gitleaks.toml of the same checkout (mode 0444, as gitleaks.lock and
+#                                gitleaks.toml), into $RUNNER_TEMP/okf-trusted/ (directory mode 0555). Every step
+#                                after the model runs or reads those copies, never a file in the workspace.
 #   contain.sh baseline [--tree] (before the model; from the trusted copy) records mode and sha256 of .git/config,
 #                                .git/HEAD, .git/packed-refs and of every file under .git/info/, .git/hooks/ and
 #                                .git/objects/info/. With --tree it also records the digest of every file outside
@@ -16,10 +18,28 @@
 #                                git command and compares. A difference records `contained:workspace-tampered`,
 #                                leaves a status-only result and exits 1. A match writes the marker
 #                                $RUNNER_TEMP/okf-agent/verify.ok, which `workspace.sh package` requires.
-#   contain.sh key-check         (needs OKF_MODEL_KEY in the step env) searches the packaged result for the model key
-#                                as a fixed string and never prints it. A match deletes the patch and records
-#                                `contained:secret-in-patch`; the result artifact is readable by anyone who can
-#                                read the repository. It runs no git command.
+#   contain.sh key-check         (needs OKF_MODEL_KEY in the step env) searches the packaged files and the result for
+#                                the model key as a fixed string and never prints it. A match deletes the patch and
+#                                records `contained:secret-in-patch`; the result artifact is readable by anyone who
+#                                can read the repository. It runs no git command.
+#   contain.sh secret-scan       (before the upload, with no env of its own) runs the STAGED secret scan, with the staged
+#                                lock and configuration, over the quarantined agent.patch, from outside the workspace
+#                                and without the scan's test variables. No patch, or an empty one, passes with no
+#                                download. A finding records `contained:secret-scan-finding`; anything else that is
+#                                not a clean answer (download, digest, lock, scanner error, a missing file) records
+#                                `contained:secret-scan-error`. Both delete the quarantine and exit 1. It runs no git
+#                                command, reads nothing in the workspace and holds no key.
+#   contain.sh release           (the last step before the upload) the only code that puts a patch into
+#                                $RUNNER_TEMP/okf-result, the directory the job uploads. Until then the patch and
+#                                its notes wait in the quarantine $RUNNER_TEMP/okf-package. It needs the five step
+#                                outcomes OKF_CHECK_WORKSPACE, OKF_CHECK_PACKAGE, OKF_CHECK_KEY, OKF_CHECK_SECRETS
+#                                and OKF_CHECK_SESSION, each exactly `success`; no recorded containment; the marker
+#                                verify.ok; status.txt; a known word in package.txt; and no link or other
+#                                non-regular entry under a name it copies. Anything else deletes the quarantine and
+#                                leaves a status-only result: the recorded containment reason, else the status
+#                                already there when it is not `success`, else `contained:check-incomplete`. So a
+#                                check that fails, crashes, is skipped or cancelled, or never ran, releases nothing.
+#                                It runs no git command, reads nothing in the workspace and holds no key.
 #
 # The one tolerated change under .git/ (plan 214-14, run 45714939436): the pinned anthropics/claude-code-action
 # configures git itself BEFORE the model starts (src/github/operations/git-config.ts, configureGitAuth, called by
@@ -41,7 +61,8 @@
 # a run in which the restore did not happen is contained.
 #
 # A contained result is only status.txt (`contained:<reason>`): the first reason recorded for a run wins.
-# Exit codes: 0 clean, 1 contained, 2 the step could not run (missing state, bad environment).
+# Exit codes: 0 clean, 1 contained (release: the result was withheld), 2 the step could not run (missing state, bad
+# environment).
 set -euo pipefail
 export LC_ALL=C
 
@@ -54,6 +75,7 @@ TEMP="${RUNNER_TEMP:-}"
 TRUSTED=""
 STATE=""
 RESULT=""
+HELD=""
 
 invalid() {
     printf 'contain: %s\n' "$1" >&2
@@ -65,6 +87,7 @@ need_temp() {
     TRUSTED="$TEMP/okf-trusted"
     STATE="$TEMP/okf-agent"
     RESULT="$TEMP/okf-result"
+    HELD="$TEMP/okf-package"
 }
 
 sha256_of() {
@@ -173,6 +196,11 @@ state_lines() {
     } | sort
 }
 
+# regular <path>: a regular file that is not a link.
+regular() {
+    [ -f "$1" ] && [ ! -L "$1" ]
+}
+
 # mark_contained <reason>: record the first reason of this run and leave a status-only result.
 mark_contained() {
     local reason="$1"
@@ -181,9 +209,15 @@ mark_contained() {
     [ -s "$STATE/contained.txt" ] || printf '%s\n' "$reason" >"$STATE/contained.txt"
     reason="$(head -c 64 "$STATE/contained.txt" | tr -d '\n')"
     [[ $reason =~ $REASON_RE ]] || reason=unknown
+    rm -rf "$HELD"
+    status_only "contained:$reason"
+}
+
+# status_only <status>: the uploaded directory holds this status and nothing else.
+status_only() {
     rm -rf "$RESULT"
     mkdir -p "$RESULT"
-    printf 'contained:%s\n' "$reason" >"$RESULT/status.txt"
+    printf '%s\n' "$1" >"$RESULT/status.txt"
 }
 
 # ------------------------------------------------------------------ stage
@@ -197,11 +231,20 @@ cmd_stage() {
     fi
     mkdir -p "$TRUSTED"
     for file in workspace.sh contain.sh session-check.py; do
-        { [ -f "$HERE/$file" ] && [ ! -L "$HERE/$file" ]; } || invalid "$file is not a regular file next to contain.sh"
-        cp "$HERE/$file" "$TRUSTED/$file"
-        chmod 0555 "$TRUSTED/$file"
+        stage_copy "$HERE/$file" "$file" 0555
     done
+    # plan 223-03: the pinned scan of the patch, its lock and its configuration, from the same checkout
+    stage_copy "$HERE/../secret-scan.sh" secret-scan.sh 0555
+    stage_copy "$HERE/../../../.okf/gitleaks.lock" gitleaks.lock 0444
+    stage_copy "$HERE/../../../.okf/gitleaks.toml" gitleaks.toml 0444
     chmod 0555 "$TRUSTED"
+}
+
+# stage_copy <source> <name> <mode>: one trusted copy; the source must be a regular file.
+stage_copy() {
+    regular "$1" || invalid "$2 is missing from the checkout or is not a regular file"
+    cp "$1" "$TRUSTED/$2"
+    chmod "$3" "$TRUSTED/$2"
 }
 
 # ------------------------------------------------------------------ baseline
@@ -266,9 +309,12 @@ cmd_verify() {
 cmd_key_check() {
     need_temp
     [ -n "${OKF_MODEL_KEY:-}" ] || invalid 'the model key is not set in this step'
-    [ -d "$RESULT" ] || return 0
-    local code=0
-    grep -rqaF -f - -- "$RESULT" <<<"$OKF_MODEL_KEY" || code=$?
+    local dir code=0 searched=()
+    for dir in "$RESULT" "$HELD"; do
+        if [ -d "$dir" ]; then searched+=("$dir"); fi
+    done
+    [ "${#searched[@]}" -gt 0 ] || return 0
+    grep -rqaF -f - -- "${searched[@]}" <<<"$OKF_MODEL_KEY" || code=$?
     case "$code" in
         0)
             mark_contained secret-in-patch
@@ -284,10 +330,105 @@ cmd_key_check() {
     esac
 }
 
+# ------------------------------------------------------------------ secret-scan
+
+# scan_refused <reason> <what happened>: the patch is deleted and the step fails. <what happened> is made of fixed words.
+scan_refused() {
+    mark_contained "$1"
+    printf 'contain: %s; the patch was deleted (%s)\n' "$2" "$1"
+    exit 1
+}
+
+cmd_secret_scan() {
+    need_temp
+    local patch="$HELD/agent.patch" file code=0
+    # nothing was packaged, or the change is empty: nothing could be uploaded, so nothing is downloaded either
+    [ -e "$patch" ] || [ -L "$patch" ] || return 0
+    if regular "$patch" && [ ! -s "$patch" ]; then return 0; fi
+    for file in secret-scan.sh gitleaks.lock gitleaks.toml; do
+        regular "$TRUSTED/$file" || scan_refused secret-scan-error 'a staged file of the secret scan is missing'
+    done
+    # The staged scanner, run from the trusted directory: nothing of the workspace is read, and the variables that could
+    # replace the lock or collect the rule ids are taken out of its environment.
+    (cd "$TRUSTED" && exec env -u OKF_SECRET_SCAN_TEST -u OKF_GITLEAKS_LOCK -u OKF_SCAN_RULES_FILE \
+        "OKF_LOCK_FILE=$TRUSTED/gitleaks.lock" "OKF_CONFIG_FILE=$TRUSTED/gitleaks.toml" \
+        bash "$TRUSTED/secret-scan.sh" patch-file "$patch") || code=$?
+    case "$code" in
+        0) return 0 ;;
+        1) scan_refused secret-scan-finding 'the secret scan found a possible secret in the patch' ;;
+        *) scan_refused secret-scan-error 'the secret scan could not run' ;;
+    esac
+}
+
+# ------------------------------------------------------------------ release
+
+# first_word <file>: the file's first bytes without newlines, or nothing when it is not a regular file.
+first_word() {
+    if regular "$1"; then head -c 64 "$1" | tr -d '\n'; fi
+}
+
+# withhold <why>: nothing of the run is released. <why> is made of fixed words only, never of a value of this run.
+withhold() {
+    local status
+    status="$(first_word "$RESULT/status.txt")"
+    rm -rf "$HELD" "$TEMP/okf-release"
+    printf 'contain: the result was withheld: %s\n' "$1"
+    if [ -e "$STATE/contained.txt" ] || [ -L "$STATE/contained.txt" ]; then
+        mark_contained check-incomplete # keeps the reason already recorded
+    elif [[ $status =~ ^[a-z]{1,16}$ ]] && [ "$status" != success ]; then
+        status_only "$status"
+    else
+        mark_contained check-incomplete
+    fi
+    exit 1
+}
+
+cmd_release() {
+    need_temp
+    local missing="" name
+    for name in WORKSPACE PACKAGE KEY SECRETS SESSION; do
+        local variable="OKF_CHECK_$name"
+        [ "${!variable:-}" = success ] || missing="$missing $variable"
+    done
+    [ -z "$missing" ] || withhold "these checks did not succeed:$missing"
+    { [ ! -e "$STATE/contained.txt" ] && [ ! -L "$STATE/contained.txt" ]; } || withhold 'the run was contained'
+    regular "$STATE/verify.ok" || withhold 'the workspace was not verified'
+    regular "$RESULT/status.txt" || withhold 'there is no status'
+    local packaged
+    packaged="$(first_word "$HELD/package.txt")"
+    case "$packaged" in
+        ok | patch | agent | prepare | verify) ;;
+        *) withhold 'the packaging did not finish' ;;
+    esac
+
+    # a fixed list of files, into a new directory
+    local release="$TEMP/okf-release" status file
+    status="$(first_word "$RESULT/status.txt")"
+    rm -rf "$release"
+    mkdir -p "$release"
+    cp "$RESULT/status.txt" "$release/status.txt"
+    for file in package.txt base.txt date.txt; do
+        if [ -e "$HELD/$file" ] || [ -L "$HELD/$file" ]; then
+            regular "$HELD/$file" || withhold 'a packaged file is not a regular file'
+            cp "$HELD/$file" "$release/$file"
+        fi
+    done
+    if [ "$status" = success ] && [ "$packaged" = ok ]; then
+        regular "$HELD/agent.patch" || withhold 'the patch is not a regular file'
+        cp "$HELD/agent.patch" "$release/agent.patch"
+    fi
+    # The rename is the very last action, so a release that is stopped at any point leaves no patch to upload.
+    rm -rf "$HELD"
+    rm -rf "$RESULT"
+    mv "$release" "$RESULT"
+}
+
 case "${1:-}" in
     stage) cmd_stage ;;
     baseline) shift && cmd_baseline "$@" ;;
     verify) cmd_verify ;;
     key-check) cmd_key_check ;;
-    *) invalid 'usage: contain.sh stage | baseline [--tree] | verify | key-check' ;;
+    secret-scan) cmd_secret_scan ;;
+    release) cmd_release ;;
+    *) invalid 'usage: contain.sh stage | baseline [--tree] | verify | key-check | secret-scan | release' ;;
 esac

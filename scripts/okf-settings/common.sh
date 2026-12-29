@@ -21,8 +21,9 @@
 #                                      a leading `?` marks "cannot tell", not drift)
 #   okf_ruleset_compliant <file>       every ruleset item at once (reasons in OKF_RULESET_REASONS)
 #   okf_ruleset_repair_body <live> <out>
-#                                      the merge-only repair: raises each field below the floor and
-#                                      keeps every stronger live setting
+#                                      the merge-only repair: raises each field below the floor, drops a
+#                                      ref exclude that can match the default branch and keeps every
+#                                      stronger live setting
 #   okf_fork_private_off <file>        a private repository's fork policy runs no fork workflow at all
 #   okf_fork_private_reasons <file>    why a private repository's fork policy is below the floor
 #                                      (empty when it holds, or when fork workflows are off)
@@ -270,18 +271,55 @@ okf_ruleset_items() {
     printf '%s\n' ruleset.history
 }
 
+# OKF_JQ_EXCLUDE: the one jq definition of "can this ref exclude entry match the default branch?",
+# prepended to the check and to the repair so the two cannot disagree. It errs towards yes: dropping an
+# exclude only makes the ruleset cover more branches. Yes for an empty branch name, an entry that is
+# not a string and any `~` token. Any other pattern becomes an anchored, case-insensitive regular
+# expression that matches at least what GitHub's fnmatch matches (a star also crosses slashes; a
+# character set or a brace is "anything from here on") and is tested against the full ref, `heads/<b>`
+# and `<b>`; an error is yes.
+# shellcheck disable=SC2016
+OKF_JQ_EXCLUDE='
+def okf_re_literal: if test("^[\\\\^$.|?*+()\\[\\]{}]$") then "\\" + . else . end;
+def okf_exclude_can_match($branch):
+  . as $p
+  | if $branch == "" or ($p | type) != "string" or ($p | startswith("~")) then true
+    else try (
+      (reduce ($p | match("\\*{2,}/|\\*+|\\?|\\\\[\\s\\S]|[\\s\\S]"; "g") | .string) as $t
+        ({re: "", rest: false};
+          if .rest then .
+          elif $t == "[" or $t == "{" or $t == "\\" then {re: (.re + ".*"), rest: true}
+          elif ($t | startswith("**")) and ($t | endswith("/")) then .re += "(.*/)?"
+          elif ($t | startswith("*")) then .re += ".*"
+          elif $t == "?" then .re += "."
+          elif ($t | startswith("\\")) then .re += ($t[1:] | okf_re_literal)
+          else .re += ($t | okf_re_literal) end)
+      | "^(?:" + .re + ")$") as $re
+      | ["refs/heads/" + $branch, "heads/" + $branch, $branch] | any(.[]; test($re; "i"))
+    ) catch true
+    end;
+'
+
 # okf_ruleset_reasons <item> <ruleset-json-file>
 # One reason per line when the live ruleset falls below the floor in ruleset.json; empty when it
-# does not. A reason starting with `?` means the response cannot answer the question.
+# does not. A reason starting with `?` means the response cannot answer the question. The item
+# `ruleset` judges both ref lists: the include list must hold ~DEFAULT_BRANCH, and no exclude entry may
+# be able to match the default branch (the entries are printed as JSON, so none can add a line).
 okf_ruleset_reasons() {
     local item="$1" file="$2" rc=0
     case "$item" in
         ruleset)
-            jq -r '
+            jq -r --arg branch "$OKF_DEFAULT_BRANCH" "$OKF_JQ_EXCLUDE"'
               (if .enforcement != "active" then "enforcement is \(.enforcement // "unset"), not active" else empty end),
               (if .target != "branch" then "target is \(.target // "unset"), not branch" else empty end),
               (if ((.conditions.ref_name.include // []) | any(. == "~DEFAULT_BRANCH")) then empty
-               else "the ref include list does not contain ~DEFAULT_BRANCH" end)
+               else "the ref include list does not contain ~DEFAULT_BRANCH" end),
+              (.conditions.ref_name.exclude as $x
+               | if $x == null then empty
+                 elif ($x | type) != "array" then "the ref exclude list is not a list"
+                 else [$x[] | select(okf_exclude_can_match($branch))]
+                   | if length == 0 then empty else "the ref exclude list can remove the default branch: \(tojson)" end
+                 end)
             ' "$file" || rc=$?
             ;;
         ruleset.bypass)
@@ -344,10 +382,11 @@ okf_ruleset_compliant() {
 # The merge-only repair body (D-14): built FROM the live ruleset, it enforces the ruleset, empties the
 # bypass list, adds ~DEFAULT_BRANCH to the includes, raises the approvals to at least the floor, turns
 # each review boolean on, adds the required contexts (ours forced to the Actions integration), turns
-# the strict policy on and adds non_fast_forward and deletion. Every stronger live value, every extra
-# rule, context and include is kept.
+# the strict policy on and adds non_fast_forward and deletion. It drops the ref exclude entries that
+# can match the default branch (a value that is not a list becomes empty). Every stronger live value,
+# every extra rule, context and include, and every other exclude is kept.
 okf_ruleset_repair_body() {
-    jq --slurpfile exp "$OKF_RULESET_JSON" '
+    jq --slurpfile exp "$OKF_RULESET_JSON" --arg branch "$OKF_DEFAULT_BRANCH" "$OKF_JQ_EXCLUDE"'
       def uniq: reduce .[] as $x ([]; if any(.[]; . == $x) then . else . + [$x] end);
       def mergepr($want):
         . as $p
@@ -378,7 +417,7 @@ okf_ruleset_repair_body() {
           target: (.target // "branch"),
           enforcement: "active",
           bypass_actors: [],
-          conditions: ((.conditions // {}) | .ref_name = ((.ref_name // {}) | .include = (((.include // []) + $e.conditions.ref_name.include) | uniq) | .exclude = (.exclude // []))),
+          conditions: ((.conditions // {}) | .ref_name = ((.ref_name // {}) | .include = (((.include // []) + $e.conditions.ref_name.include) | uniq) | .exclude = ((.exclude // []) | if type == "array" then map(select(okf_exclude_can_match($branch) | not)) else [] end))),
           rules: (
             ($rules | map(
               (if .type == "pull_request" then .parameters = ((.parameters // {}) | mergepr($wantpr))
