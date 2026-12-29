@@ -9,6 +9,7 @@ verified:
 sources:
   - {title: "Issue #3", resource: "https://github.com/guyernest/cloud-cost-knowledge/issues/3"}
   - {title: "States and billing status of Azure Virtual Machines", resource: "https://learn.microsoft.com/en-us/azure/virtual-machines/states-billing"}
+  - {title: "az vm stop (Azure CLI reference)", resource: "https://learn.microsoft.com/en-us/cli/azure/vm#az-vm-stop"}
 aliases: ["Azure waste removal", "Azure rightsizing"]
 related_patterns: []
 prices_as_of: "2026-12-28"
@@ -17,7 +18,7 @@ prices_as_of: "2026-12-28"
 
 *Prices as of 2026-12-28; check the Azure pricing page.*
 
-*Unverified: only the VM billing states have a Microsoft source. The rest is general FinOps practice and has not been checked against Microsoft documentation.*
+*Unverified: only the VM billing states and the `az vm stop` behaviour have a Microsoft source. The rest is general FinOps practice and has not been checked against Microsoft documentation.*
 
 To cut an Azure bill before buying any commitment discount (reservations or savings plans), work in this order:
 
@@ -33,9 +34,10 @@ If you commit first, you lock in paying for capacity you do not need.
 
 - A VM that is **Stopped** but not **Deallocated** is still billed for compute. This happens, for example, when you shut it down from inside the guest OS.
 - A **Deallocated** VM is not billed for compute. Its disks and networking are still billed.
-- To stop paying for compute, stop the VM from the Azure portal, CLI or API so that it is deallocated, or delete it.
+- The CLI command `az vm stop` does **not** deallocate the VM. The VM stays Stopped and is still billed for compute.
+- To stop paying for compute, deallocate the VM (for example with `az vm deallocate`), or delete it.
 
-Source: [States and billing status of Azure Virtual Machines](https://learn.microsoft.com/en-us/azure/virtual-machines/states-billing).
+Sources: [States and billing status of Azure Virtual Machines](https://learn.microsoft.com/en-us/azure/virtual-machines/states-billing), [az vm stop](https://learn.microsoft.com/en-us/cli/azure/vm#az-vm-stop).
 
 ### Common waste to look for
 
