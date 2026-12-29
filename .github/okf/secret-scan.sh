@@ -7,16 +7,22 @@
 #                                           1. every commit of the pull request (merge-base..head), so a secret that was
 #                                              added and later removed still fails;
 #                                           2. the net diff (merge-base to head, added lines only), so content that exists
-#                                              only in a merge commit's resolution is found.
+#                                              only in a merge commit's resolution is found. Binary files are read as text.
+#                                              The added lines are read as the diff has them and again without their `+`.
 #   secret-scan.sh patch <worktree> <base>  the net pass alone, over `git diff --cached <base>` of a worktree: the agent's
 #                                           proposal, scanned by `propose.sh prepare` before anything is pushed.
+#   secret-scan.sh patch-file <patch>       the same net pass over a patch file that already exists, with no git command:
+#                                           the agent's patch, scanned by `contain.sh secret-scan` before it can be uploaded.
 #
-# Env (both): OKF_LOCK_FILE, OKF_CONFIG_FILE (paths of the pinned lock and the gitleaks configuration; the workflow
+# Env (all modes): OKF_LOCK_FILE, OKF_CONFIG_FILE (paths of the pinned lock and the gitleaks configuration; the workflow
 # materializes them from the pull request's BASE commit), RUNNER_TEMP (an absolute path; scratch space, the scan keeps its
 # files under $RUNNER_TEMP/okf-secret-scan and the bare mirror at $RUNNER_TEMP/okf-scan.git). pr adds OKF_BASE_SHA and
-# OKF_HEAD_SHA (full commit ids) and runs from the root of the checkout. Optional, either mode: OKF_SCAN_RULES_FILE, a path
+# OKF_HEAD_SHA (full commit ids) and runs from the root of the checkout. Optional, any mode: OKF_SCAN_RULES_FILE, a path
 # the rule id of every finding is appended to (`propose.sh` reads it to name the rules in its comment). Test seam: OKF_GITLEAKS_LOCK replaces the lock
 # path, and is honoured ONLY when OKF_SECRET_SCAN_TEST=1 (a pull request cannot set an environment variable of this job).
+#
+# The net pass of every mode feeds gitleaks the added lines in two forms, with and without the `+` of the diff, in windows
+# with a canary line (see "the stdin pass" below), and needs python3.
 #
 # Exit: 0 clean, 1 at least one finding, 2 the scan could not run (a refusal is never a pass).
 # Output: the number of findings and, per finding, the rule id, the file and the line. NEVER the secret: gitleaks runs
@@ -28,10 +34,13 @@
 #     code-owner review, as in plan 214-07;
 #   * the commit pass scans a BARE mirror (no working tree) from an EMPTY working directory, because gitleaks loads
 #     `<source>/.gitleaksignore` and `.gitleaks.toml` by itself whatever --gitleaks-ignore-path says;
+#   * no content of the change decides whether gitleaks reads it (the windows and the canary of the net pass);
 #   * --gitleaks-ignore-path points at an empty directory, --ignore-gitleaks-allow disables inline `gitleaks:allow`
 #     comments, and gitleaks runs in an empty environment, so GITLEAKS_CONFIG and GITLEAKS_CONFIG_TOML are not set;
 #   * a leak exits with a distinct code (99), so a gitleaks error (a broken configuration exits 1) is never read as a
 #     finding and never as a pass.
+# The patch-file mode runs after the model, on the runner that ran it: `contain.sh` runs a copy of this script, of the lock
+# and of the configuration that it staged from the default-branch checkout before the model started.
 set -euo pipefail
 export LC_ALL=C
 
@@ -229,15 +238,162 @@ run_gitleaks() {
     printf '%s\n' "$rc"
 }
 
-# net_diff <out file> <git args...>: the added lines of a diff, with the file headers, for `gitleaks stdin`. Removed lines are
-# dropped on purpose (a pull request that deletes an old secret must not fail on the deletion).
+# added_lines <diff file> <out file>: the added lines of a diff, with the file headers, for `gitleaks stdin`. Removed and
+# context lines are dropped on purpose: a change that deletes an old secret, or edits next to one, must not fail on it.
+# A NUL byte becomes a space first: some `awk`s end a line at a NUL, and the rest of the line would not be scanned.
+added_lines() {
+    local rc=0
+    tr '\000' ' ' <"$1" | awk 'substr($0, 1, 1) != "-" && substr($0, 1, 1) != " " && substr($0, 1, 2) != "@@" && substr($0, 1, 6) != "index " && substr($0, 1, 1) != "\\"' >"$2" || rc=$?
+    [ "$rc" -eq 0 ] || refuse 'the net diff could not be filtered'
+}
+
+# ------------------------------------------------------------------ the stdin pass
+#
+# `gitleaks stdin` decides from the first bytes of its input whether to read it at all: `DICM` at byte 128, `ustar` at 257
+# or `CD001` at 32769 make it "a binary file", and it exits 0 without scanning. It also reads 100000 bytes at a time, and a
+# token across that cut matches no rule. So the net pass never hands gitleaks the input as it is. It hands it windows:
+#   * a preamble of 33792 bytes of `#`, longer than the furthest file signature, so no content sits where one is read;
+#   * 64000 bytes of the input, so the whole window is below 100000 bytes and is one read; each window repeats the last
+#     16384 bytes of the one before, so a token is whole in at least one;
+#   * a canary line that only a rule added for this run matches. A window whose report lacks the canary was not read:
+#     that is a refusal, never a pass. The canary carries a random value chosen after the content exists, so content can
+#     neither forge it nor allow-list it, and it is never counted or listed.
+# A finding's line is mapped back to its line in the whole input. Proven on the pinned binary by `just test-secret-scan-real`.
+#
+# The input is cut into windows twice: as the diff has it, and with one `+` removed from the start of every line that has
+# one. Each form hides what the other shows:
+#   * the mark joins a base64 run, which then no longer decodes, and the Azure client secret rule accepts no `+` before the
+#     secret, so both are missed at the start of a line when the mark is there;
+#   * without the mark, a key can reach over the line end: below `token:`, the line `api_password = "..."` is read as that
+#     key's value `api_password`, which is dropped for low entropy, and the real assignment is never tried.
+# Only `+` bytes are removed, never a newline, so line N is line N in both forms and a finding of both is counted once. A
+# `+` that belongs to the content stays, as in the commit pass.
+
+# windows split <input> <config> <dir> | windows merge <dir> <report>. `-I` and the empty directory: `pr` mode runs in the
+# checkout of the pull request, and no module of it may be imported.
+windows() {
+    (cd "$EMPTY_WD" && python3 -I - "$@" <<'PY'
+import json
+import os
+import re
+import secrets
+import sys
+
+PAD_LINES = 33
+PAD = (b"#" * 1023 + b"\n") * PAD_LINES  # 33792 bytes; the furthest signature ends at byte 32773
+WINDOW = 64000
+OVERLAP = 16384
+BARRIER = b"########"  # no rule's match runs across it into the canary line
+RULE = "okf-scan-canary"
+
+
+def split(source, config, out):
+    with open(source, "rb") as handle:
+        data = handle.read()
+    with open(config, "rb") as handle:
+        rules = handle.read()
+    canary = "%s-%s" % (RULE, secrets.token_hex(16))
+    added = "\n[[rules]]\nid = \"%s\"\ndescription = \"proves that the input was read\"\nregex = '''%s'''\n" % (RULE, canary)
+    with open(os.path.join(out, "canary.toml"), "wb") as handle:
+        handle.write(rules + added.encode())
+    index = []
+    # the two forms of "the stdin pass": the bytes as read, and the same without the diff mark
+    for form, content in (("diff", data), ("text", re.sub(rb"(?m)^\+", b"", data))):
+        number, start, before = 0, 0, 0
+        while True:
+            window = content[start : start + WINDOW]
+            name = "%s-%06d" % (form, number)
+            with open(os.path.join(out, name + ".in"), "wb") as handle:
+                handle.write(PAD + window + b"\n" + BARRIER + b"\n" + canary.encode() + b"\n")
+            index.append("%s %d %d\n" % (name, before, PAD_LINES + window.count(b"\n") + 3))
+            if start + WINDOW >= len(content):
+                break
+            before += content.count(b"\n", start, start + WINDOW - OVERLAP)
+            start += WINDOW - OVERLAP
+            number += 1
+    with open(os.path.join(out, "index"), "w") as handle:
+        handle.write("".join(index))
+
+
+def merge(out, merged):
+    """One report over all windows: an overlap, or both forms, counts once; the canaries not at all."""
+    with open(os.path.join(out, "index")) as handle:
+        index = [line.split() for line in handle]
+    if not index:
+        sys.exit("no window")
+    most = {}
+    for name, before, canary_line in index:
+        with open(os.path.join(out, name + ".json"), "rb") as handle:
+            report = json.load(handle)
+        seen, here = False, {}
+        for finding in report:
+            rule, line = str(finding["RuleID"]), int(finding["StartLine"])
+            if rule == RULE and line == int(canary_line):
+                seen = True
+                continue
+            key = (int(before) + line - PAD_LINES, rule)
+            here[key] = here.get(key, 0) + 1
+        if not seen:
+            sys.exit("no canary")
+        for key, count in here.items():
+            most[key] = max(most.get(key, 0), count)
+    rows = [
+        json.dumps({"RuleID": rule, "File": "", "StartLine": line})
+        for (line, rule), count in sorted(most.items())
+        for _ in range(count)
+    ]
+    with open(merged, "w") as handle:
+        handle.write("[\n%s\n]\n" % ",\n".join(rows) if rows else "[]\n")
+    print(len(rows))
+
+
+{"split": split, "merge": merge}[sys.argv[1]](*sys.argv[2:])
+PY
+    )
+}
+
+# run_stdin <filtered input> <report>: the net pass over every window. Prints the status of the pass, as run_gitleaks does
+# for one call: 0 clean, $LEAK_EXIT findings (listed in <report>), `failed` when it is not a result (said on stderr).
+run_stdin() {
+    local input="$1" report="$2" dir="$SCAN/windows" name rest rc found
+    mkdir -p "$dir" || refuse 'the scan input could not be prepared'
+    windows split "$input" "$CONFIG" "$dir" >"$dir/split.out" 2>"$dir/split.err" ||
+        refuse 'the scan input could not be prepared (the scan needs python3)'
+    while read -r name rest <&3; do
+        # the configuration of this pass is the given one with the canary rule appended
+        rc="$(CONFIG="$dir/canary.toml" && run_gitleaks "$dir/$name.json" "$dir/$name.in" stdin)"
+        rm -f "$dir/$name.in"
+        case "$rc" in
+            "$LEAK_EXIT") ;; # the canary is a finding, so a window that was read always ends here
+            0)
+                printf 'okf-secret-scan: gitleaks (net diff) reported nothing, not even the canary line: it did not read its input, so this is not a result\n' >&2
+                printf 'failed\n'
+                return 0
+                ;;
+            *)
+                operational_failure 'net diff' "$rc" "$dir/$name.json"
+                printf 'failed\n'
+                return 0
+                ;;
+        esac
+    done 3<"$dir/index"
+    if ! found="$(windows merge "$dir" "$report" 2>"$dir/merge.err")" || ! [[ $found =~ ^[0-9]{1,9}$ ]]; then
+        printf 'okf-secret-scan: a report of gitleaks (net diff) lacks the canary line or cannot be read: this is not a result\n' >&2
+        printf 'failed\n'
+    elif [ "$found" -eq 0 ]; then
+        printf '0\n'
+    else
+        printf '%s\n' "$LEAK_EXIT"
+    fi
+}
+
+# net_diff <out file> <git args...>: the added lines of the diff that the git command prints.
 net_diff() {
-    local out="$1" raw rc=0
+    local out="$1" raw
     shift
     raw="$out.raw"
     "$@" >"$raw" || refuse 'git diff failed; the net diff could not be scanned'
-    awk 'substr($0, 1, 1) != "-" && substr($0, 1, 2) != "@@" && substr($0, 1, 6) != "index " && substr($0, 1, 1) != "\\"' "$raw" >"$out" || rc=$?
-    [ "$rc" -eq 0 ] || refuse 'the net diff could not be filtered'
+    added_lines "$raw" "$out"
 }
 
 FINDINGS_TOTAL=0
@@ -308,9 +464,9 @@ cmd_pr() {
     git -C "$mirror" cat-file -e "${mb}^{commit}" 2>/dev/null || refuse 'the merge base is not in the mirror'
 
     local diff="$SCAN/net.diff" rc_commits rc_diff
-    net_diff "$diff" git diff -U0 --no-color --no-ext-diff --no-textconv "$mb" "$head"
+    net_diff "$diff" git diff -U0 --text --no-color --no-ext-diff --no-textconv "$mb" "$head"
     rc_commits="$(run_gitleaks "$SCAN/reports/commits.json" - git --log-opts="$mb..$head" "$mirror")"
-    rc_diff="$(run_gitleaks "$SCAN/reports/diff.json" "$diff" stdin)"
+    rc_diff="$(run_stdin "$diff" "$SCAN/reports/diff.json")"
 
     local found=0 failed=0
     case "$rc_commits" in 0) ;; "$LEAK_EXIT") found=1 ;; *)
@@ -318,11 +474,7 @@ cmd_pr() {
         operational_failure commits "$rc_commits" "$SCAN/reports/commits.json"
         ;;
     esac
-    case "$rc_diff" in 0) ;; "$LEAK_EXIT") found=1 ;; *)
-        failed=1
-        operational_failure 'net diff' "$rc_diff" "$SCAN/reports/diff.json"
-        ;;
-    esac
+    case "$rc_diff" in 0) ;; "$LEAK_EXIT") found=1 ;; *) failed=1 ;; esac
     if [ "$found" -eq 1 ]; then
         FINDINGS_TOTAL=$(($(count_findings "$SCAN/reports/commits.json") + $(count_findings "$SCAN/reports/diff.json")))
         printf 'okf-secret-scan: FAIL: %s possible secret(s) found; the values are never printed\n' "$FINDINGS_TOTAL"
@@ -335,18 +487,12 @@ cmd_pr() {
     printf 'okf-secret-scan: no secrets found in %s commits and the net diff\n' "$commits"
 }
 
-# ------------------------------------------------------------------ patch
+# ------------------------------------------------------------------ patch and patch-file
 
-cmd_patch() {
-    [ "$#" -eq 2 ] || refuse 'usage: secret-scan.sh patch <worktree> <base>'
-    local wt="$1" base="$2" rc
-    [ -d "$wt" ] || refuse 'the worktree is not a directory'
-    [[ $base =~ $RE_SHA ]] || refuse 'the base is not a full commit id'
-    git -C "$wt" cat-file -e "${base}^{commit}" 2>/dev/null || refuse 'the base commit is not in the worktree'
-    prepare_scan
-    local diff="$SCAN/net.diff"
-    net_diff "$diff" git -C "$wt" diff --cached -U0 --no-color --no-ext-diff --no-textconv "$base"
-    rc="$(run_gitleaks "$SCAN/reports/diff.json" "$diff" stdin)"
+# scan_proposed <filtered diff>: the net pass of the two patch modes, its verdict and its exit status.
+scan_proposed() {
+    local rc
+    rc="$(run_stdin "$1" "$SCAN/reports/diff.json")"
     case "$rc" in
         0) printf 'okf-secret-scan: no secrets found in the proposed change\n' ;;
         "$LEAK_EXIT")
@@ -356,11 +502,30 @@ cmd_patch() {
             if [ "$LISTED" -gt "$MAX_LISTED" ]; then printf '  (%s more not listed)\n' "$((LISTED - MAX_LISTED))"; fi
             exit 1
             ;;
-        *)
-            operational_failure 'net diff' "$rc" "$SCAN/reports/diff.json"
-            exit 2
-            ;;
+        *) exit 2 ;;
     esac
+}
+
+cmd_patch() {
+    [ "$#" -eq 2 ] || refuse 'usage: secret-scan.sh patch <worktree> <base>'
+    local wt="$1" base="$2"
+    [ -d "$wt" ] || refuse 'the worktree is not a directory'
+    [[ $base =~ $RE_SHA ]] || refuse 'the base is not a full commit id'
+    git -C "$wt" cat-file -e "${base}^{commit}" 2>/dev/null || refuse 'the base commit is not in the worktree'
+    prepare_scan
+    local diff="$SCAN/net.diff"
+    net_diff "$diff" git -C "$wt" diff --cached -U0 --text --no-color --no-ext-diff --no-textconv "$base"
+    scan_proposed "$diff"
+}
+
+cmd_patch_file() {
+    [ "$#" -eq 1 ] || refuse 'usage: secret-scan.sh patch-file <patch>'
+    local patch
+    patch="$(abs_file "$1")" || refuse 'the patch must be a regular file'
+    prepare_scan
+    local diff="$SCAN/net.diff"
+    added_lines "$patch" "$diff"
+    scan_proposed "$diff"
 }
 
 case "${1:-}" in
@@ -372,5 +537,9 @@ case "${1:-}" in
         shift
         cmd_patch "$@"
         ;;
-    *) refuse 'usage: secret-scan.sh pr | patch <worktree> <base>' ;;
+    patch-file)
+        shift
+        cmd_patch_file "$@"
+        ;;
+    *) refuse 'usage: secret-scan.sh pr | patch <worktree> <base> | patch-file <patch>' ;;
 esac

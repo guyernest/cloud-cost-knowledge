@@ -19,7 +19,8 @@
 # separate data worktree whose files are never executed or sourced.
 #
 # Env (prepare): OKF_ENGINE, OKF_REPO, OKF_ISSUE, OKF_KIND, OKF_CODE_REF, OKF_START_REF, OKF_BRANCH_EXISTS,
-# OKF_CHECK_BASE, OKF_DEFAULT_BRANCH, RUNNER_TEMP, GITHUB_OUTPUT. publish adds GH_TOKEN (the App installation
+# OKF_CHECK_BASE, OKF_DEFAULT_BRANCH, RUNNER_TEMP, GITHUB_OUTPUT, and OKF_AGENT_RESULT (needs.agent.result: anything
+# but `success` is agent-incomplete, whatever the artifact holds). publish adds GH_TOKEN (the App installation
 # token), OKF_APP_SLUG, OKF_RUN_URL, OKF_TRIGGERED_BY, OKF_MODEL and OKF_ENGINE_VERSION_LINE. report reads
 # GH_TOKEN, OKF_REPO, OKF_ISSUE, OKF_RUN_URL and OKF_OUTCOME.
 set -euo pipefail
@@ -150,6 +151,8 @@ cmd_prepare() {
             ;;
     esac
     [ "$status" = success ] || finish agent-incomplete
+    # Independent of the artifact: the job that produced it must have succeeded as a whole (plan 223-02).
+    [ "${OKF_AGENT_RESULT:-}" = success ] || finish agent-incomplete
     [ ! -L "$RESULT/package.txt" ] && [ -f "$RESULT/package.txt" ] && packaged="$(head -c 32 "$RESULT/package.txt" | tr -d '\n')"
     case "$packaged" in
         ok) ;;

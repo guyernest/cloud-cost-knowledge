@@ -10,6 +10,8 @@
 #   --repair            tighten an existing `okf-default-branch` ruleset that is below the floor
 #                       (merge-only: it raises each field below the floor, empties the bypass list and
 #                       keeps every stronger live setting). Without it a drifted ruleset is reported.
+#                       It also drops a ref exclude that can match the default branch (a pattern that
+#                       cannot be judged with certainty counts as matching) and keeps any other exclude.
 #   --agent-app-slug    the agent GitHub App's slug; sets the repository variable OKF_AGENT_BOT_LOGIN
 #                       to `<slug>[bot]` (read by the required check)
 #
