@@ -27,12 +27,14 @@
 #   repository variables OKF_AGENT_BOT_LOGIN and OKF_MAINTENANCE_ENABLED=true.
 #
 # It NEVER writes a secret: it lists, per environment, the secret NAMES still missing together with the
-# `gh secret set` command for the human. It never loosens and never removes anything: an environment
+# `gh secret set` command for the human. The model key is not listed as missing when the federation variables that
+# environments.tsv names as its replacement are set in that environment (.github/okf/CI.md section 10); it never
+# writes those variables either, it prints the `gh variable set` command for one that is missing. It never loosens and never removes anything: an environment
 # with any protection rule besides its branch policy is left alone, an extra deployment policy is
 # reported with the command for a human, and no other ruleset, environment or reviewer is modified.
 #
 # Output: one line per item (`ok`, `applied`, `drift`, `cannot-read`, `cannot-write`, `request-error`,
-# `dry-run`), `place by hand:` lines for missing secrets, `note ...` lines, then
+# `dry-run`), `place by hand:` lines for missing secrets and sign-in variables, `note ...` lines, then
 # `okf-bootstrap: <A> applied, <O> ok, <U> unresolved`.
 # Exit 0: nothing unresolved. 1: an item is unresolved (drift not repaired, a read or write failed).
 # 2: usage error or an unreachable repository.
@@ -134,8 +136,6 @@ ruleset_step() {
 ENV_READY=""
 ENV_NEW=""
 
-in_list() { case " $1 " in *" $2 "*) return 0 ;; esac; return 1; }
-
 # policy_step <env> <can-write: 1|0> <flag reasons>: the deployment policy list must be exactly the one
 # default-branch policy. A missing policy is added (never in a protected environment); an extra policy
 # is reported with the command for a human and never removed here.
@@ -214,13 +214,33 @@ environment_step() {
     policy_step "$env" 1 ""
 }
 
-# secret_names_step <env> <names, comma separated>: list the missing names; write nothing.
+# alternative_step <env> <variables that can replace a secret>: 0 when none of them is in use, so the secret is still
+# what signs in; 1 when they are in use, half set or unreadable, which is reported here. An environment that a dry run
+# would only create cannot be read and has no variables.
+alternative_step() {
+    local env="$1" variables="$2" missing
+    okf_in_list "$ENV_NEW" "$env" && return 0
+    okf_alternative_state "$env" "$variables"
+    case "$OKF_ALT_STATE" in
+        unset) return 0 ;;
+        cannot-read) b_unreadable "env-variable.$env" ;;
+        partial)
+            # the switch is set, so the workflow passes no key: the missing variables are what is needed
+            for missing in $OKF_ALT_MISSING; do
+                printf 'place by hand: gh variable set %s --env %s --repo %s --body <value>\n' "$missing" "$env" "$OKF_REPO"
+            done
+            ;;
+    esac
+    return 1
+}
+
+# secret_names_step <env> <names, comma separated> <replacements>: list what is missing; write nothing.
 secret_names_step() {
-    local env="$1" names="$2" sf="$OKF_TMP/secrets-$1.json" have="" name
+    local env="$1" names="$2" replacements="$3" sf="$OKF_TMP/secrets-$1.json" have="" name variables
     local -a list
-    in_list "$ENV_READY" "$env" || return 0
+    okf_in_list "$ENV_READY" "$env" || return 0
     IFS=',' read -r -a list <<<"$names"
-    if ! in_list "$ENV_NEW" "$env"; then
+    if ! okf_in_list "$ENV_NEW" "$env"; then
         if okf_api_get "secret.$env" "repos/$OKF_REPO/environments/$env/secrets" "$sf" --paginate; then
             have="$(jq -s -r '.[] | (.secrets // [])[] | .name' "$sf" 2>/dev/null | tr '\n' ' ')"
         else
@@ -229,8 +249,14 @@ secret_names_step() {
         fi
     fi
     for name in "${list[@]}"; do
-        if in_list "$have" "$name"; then continue; fi
+        variables="$(okf_alternative_for "$replacements" "$name")"
+        if [ -n "$variables" ]; then
+            alternative_step "$env" "$variables" || continue
+        fi
+        okf_in_list "$have" "$name" && continue
         printf 'place by hand: gh secret set %s --env %s --repo %s\n' "$name" "$env" "$OKF_REPO"
+        [ -z "$variables" ] || printf 'note model-sign-in: or use workload identity federation instead of %s: set the variables %s in environment %s (.github/okf/CI.md section 10)\n' \
+            "$name" "${variables// / and }" "$env"
     done
 }
 
@@ -354,7 +380,7 @@ collaborator_note() {
 }
 
 main() {
-    local env names label color desc
+    local env names replacements label color desc
     while [ $# -gt 0 ]; do
         case "$1" in
             --repo)
@@ -390,7 +416,7 @@ main() {
     okf_repo_facts
 
     ruleset_step
-    while IFS=$'\t' read -r env names <&3; do
+    while IFS=$'\t' read -r env names replacements <&3; do
         environment_step "$env"
     done 3< <(okf_tsv_rows "$OKF_ENVIRONMENTS_TSV")
     actions_step
@@ -400,8 +426,8 @@ main() {
     done 3< <(okf_tsv_rows "$OKF_LABELS_TSV")
     agent_variable_step
     variable_step OKF_MAINTENANCE_ENABLED true
-    while IFS=$'\t' read -r env names <&3; do
-        secret_names_step "$env" "$names"
+    while IFS=$'\t' read -r env names replacements <&3; do
+        secret_names_step "$env" "$names" "$replacements"
     done 3< <(okf_tsv_rows "$OKF_ENVIRONMENTS_TSV")
     collaborator_note
 
