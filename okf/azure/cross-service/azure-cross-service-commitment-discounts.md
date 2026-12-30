@@ -54,6 +54,7 @@ Before you buy any commitment, remove waste and rightsize first (see [Azure: Rem
 
 - Lets you reuse eligible Windows Server and SQL Server licences in Azure, so you do not pay for the licence again.
 - It stacks with a reservation: Hybrid Benefit plus a reservation gives up to 80% off for Windows Server.
+- The sources confirm only the combination with reservations. Whether Hybrid Benefit also combines with Spot VMs or with a savings plan is **not confirmed**; check before you count on it.
 
 ## Spot VMs
 
@@ -62,7 +63,9 @@ Before you buy any commitment, remove waste and rightsize first (see [Azure: Rem
 
 ## Time-sensitive changes
 
-**Reservation exchanges end on 2027-02-01.** From 2027-02-01, new reservations for services that savings plans cover (such as Virtual Machines, App Service and SQL Database) cannot be exchanged. Reservations bought before that date keep one final exchange.
+**New reservations for savings-plan services lose exchanges from 2027-02-01.** From 2027-02-01, new reservations for services that savings plans cover (such as Virtual Machines, App Service and SQL Database) cannot be exchanged. Reservations bought before that date keep one final exchange.
+
+This does not end all reservation exchanges. It applies only to reservations bought from 2027-02-01 for services that savings plans cover. Reservations for other services, such as Azure VMware Solution, are not affected.
 
 **Some VM series lost reservations on 2026-07-01.** Since 2026-07-01:
 
@@ -73,7 +76,7 @@ Before you buy any commitment, remove waste and rightsize first (see [Azure: Rem
 ## How to choose
 
 1. Remove waste and rightsize first.
-2. Apply **Azure Hybrid Benefit** wherever you have eligible Windows Server or SQL Server licences. It combines with the other options.
+2. Apply **Azure Hybrid Benefit** wherever you have eligible Windows Server or SQL Server licences. It is confirmed to combine with reservations; combining it with Spot VMs or a savings plan is not confirmed.
 3. Move interruptible work to **Spot VMs**.
 4. For steady workloads you are sure will not change for the term, consider **Reservations**. Check first that the VM series can still be reserved, and remember that from 2027-02-01 new reservations for savings-plan services cannot be exchanged.
 5. Cover the remaining steady compute spend with a **savings plan for compute**, which keeps working if you change VM series, region or service.
