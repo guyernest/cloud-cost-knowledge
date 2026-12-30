@@ -18,10 +18,13 @@
 #                                git command and compares. A difference records `contained:workspace-tampered`,
 #                                leaves a status-only result and exits 1. A match writes the marker
 #                                $RUNNER_TEMP/okf-agent/verify.ok, which `workspace.sh package` requires.
-#   contain.sh key-check         (needs OKF_MODEL_KEY in the step env) searches the packaged files and the result for
+#   contain.sh key-check         (reads OKF_MODEL_KEY and OKF_FEDERATION_RULE_ID from the step env) searches the packaged files and the result for
 #                                the model key as a fixed string and never prints it. A match deletes the patch and
 #                                records `contained:secret-in-patch`; the result artifact is readable by anyone who
-#                                can read the repository. It runs no git command.
+#                                can read the repository. It runs no git command. With no key in OKF_MODEL_KEY it
+#                                passes only when OKF_FEDERATION_RULE_ID is set (a federation sign-in: there is no
+#                                stored key to search for) and fails otherwise; a key that is there is searched for in
+#                                both modes.
 #   contain.sh secret-scan       (before the upload, with no env of its own) runs the STAGED secret scan, with the staged
 #                                lock and configuration, over the quarantined agent.patch, from outside the workspace
 #                                and without the scan's test variables. No patch, or an empty one, passes with no
@@ -308,7 +311,11 @@ cmd_verify() {
 
 cmd_key_check() {
     need_temp
-    [ -n "${OKF_MODEL_KEY:-}" ] || invalid 'the model key is not set in this step'
+    if [ -z "${OKF_MODEL_KEY:-}" ]; then
+        [ -n "${OKF_FEDERATION_RULE_ID:-}" ] || invalid 'the model key is not set in this step'
+        printf 'contain: this run signed in with federation; there is no stored key to search for\n'
+        return 0
+    fi
     local dir code=0 searched=()
     for dir in "$RESULT" "$HELD"; do
         if [ -d "$dir" ]; then searched+=("$dir"); fi

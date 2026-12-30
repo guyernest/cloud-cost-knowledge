@@ -27,11 +27,18 @@
 #   okf_fork_private_off <file>        a private repository's fork policy runs no fork workflow at all
 #   okf_fork_private_reasons <file>    why a private repository's fork policy is below the floor
 #                                      (empty when it holds, or when fork workflows are off)
+#   okf_alternative_for <replacements> <secret>
+#                                      the variables that can replace a secret in a row of environments.tsv
+#                                      (its third column), the switch first; empty when there are none
+#   okf_alternative_state <env> <variables>
+#                                      one read of the environment's variables: OKF_ALT_STATE is active |
+#                                      partial (OKF_ALT_MISSING) | unset | cannot-read (OKF_GET_REASON)
 #
 # Data files next to this one: ruleset.json (the floor and the create body), environments.tsv
-# (environment and its secret names), labels.tsv, codeowners.py (last-match CODEOWNERS evaluation).
+# (environment, its secret names and the variables that can replace one), labels.tsv, codeowners.py (last-match CODEOWNERS evaluation).
 #
-# The library never reads, writes or prints a secret VALUE: only secret NAMES are ever listed.
+# The library never reads, writes or prints a secret VALUE: only secret NAMES are ever listed. It never prints the
+# value of an environment variable either: it only asks whether one is empty.
 
 OKF_SETTINGS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 OKF_RULESET_JSON="$OKF_SETTINGS_DIR/ruleset.json"
@@ -48,6 +55,8 @@ OKF_TMP=""
 OKF_GET_STATUS=""
 OKF_GET_REASON=""
 OKF_RULESET_REASONS=""
+OKF_ALT_STATE=""
+OKF_ALT_MISSING=""
 OKF_OK=0
 OKF_DRIFT=0
 OKF_UNREADABLE=0
@@ -133,7 +142,7 @@ okf_permission_for() {
         ruleset* | label.* | collaborators) printf 'Metadata: read' ;;
         actions.*) printf 'Administration: read' ;;
         environment.*) printf 'Actions: read' ;;
-        secret.*) printf 'Environments: read' ;;
+        secret.* | env-variable.*) printf 'Environments: read' ;;
         repo-secret.*) printf 'Secrets: read' ;;
         variable.*) printf 'Variables: read' ;;
         codeowners.* | contents.*) printf 'Contents: read' ;;
@@ -488,11 +497,69 @@ okf_fork_private_reasons() {
     ' "$1" 2>/dev/null || printf '?the fork pull request settings could not be read\n'
 }
 
-# okf_tsv_check: the data files must hold only well-formed rows (a malformed row is an internal error).
+# okf_in_list <words, space separated> <word>: whether the word is one of them.
+okf_in_list() { case " $1 " in *" $2 "*) return 0 ;; esac; return 1; }
+
+# okf_alternative_for <replacements> <secret>: the variables, space separated, that can replace <secret> according to
+# <replacements> (the third column of a row, SECRET=VAR+VAR[,...]); nothing when it names none.
+okf_alternative_for() {
+    local entry
+    local -a entries
+    [ -n "${1:-}" ] || return 0
+    IFS=',' read -r -a entries <<<"$1"
+    for entry in "${entries[@]}"; do
+        if [ "${entry%%=*}" = "$2" ]; then
+            printf '%s' "${entry#*=}" | tr '+' ' '
+            return 0
+        fi
+    done
+}
+
+# okf_alternative_state <env> <variables, space separated, the switch first>: one paginated read of the environment's
+# variables. OKF_ALT_STATE: active (each has a value), partial (the switch has one, others have none: they are left in
+# OKF_ALT_MISSING), unset (the switch has none) or cannot-read (OKF_GET_REASON). An empty value counts as unset. No
+# value is kept or printed.
+okf_alternative_state() {
+    local env="$1" f="$OKF_TMP/env-variables-$1.json" have name
+    local -a wanted
+    read -r -a wanted <<<"$2"
+    OKF_ALT_MISSING=""
+    OKF_ALT_STATE="cannot-read"
+    okf_api_get "env-variable.$env" "repos/$OKF_REPO/environments/$env/variables" "$f" --paginate || return 0
+    if ! have="$(jq -s -r '.[] | (.variables // [])[] | select((.value // "") != "") | .name' "$f" 2>/dev/null | tr '\n' ' ')"; then
+        OKF_GET_REASON="the variables response could not be read"
+        return 0
+    fi
+    if ! okf_in_list "$have" "${wanted[0]}"; then
+        OKF_ALT_STATE="unset"
+        return 0
+    fi
+    for name in "${wanted[@]:1}"; do
+        okf_in_list "$have" "$name" || OKF_ALT_MISSING="${OKF_ALT_MISSING:+$OKF_ALT_MISSING }$name"
+    done
+    if [ -z "$OKF_ALT_MISSING" ]; then OKF_ALT_STATE="active"; else OKF_ALT_STATE="partial"; fi
+}
+
+# okf_tsv_check: the data files must hold only well-formed rows (a malformed row is an internal error). The optional
+# third column of environments.tsv replaces secrets of the second column by variables.
 okf_tsv_check() {
-    local env names label color
-    while IFS=$'\t' read -r env names <&3; do
-        [[ $env =~ ^[a-z0-9][a-z0-9-]*$ && $names =~ ^[A-Z0-9_]+(,[A-Z0-9_]+)*$ ]] || {
+    local env names replacements entry bad label color
+    local entry_re='[A-Z0-9_]+=[A-Z0-9_]+([+][A-Z0-9_]+)*'
+    local -a entries
+    while IFS=$'\t' read -r env names replacements <&3; do
+        bad=0
+        [[ $env =~ ^[a-z0-9][a-z0-9-]*$ && $names =~ ^[A-Z0-9_]+(,[A-Z0-9_]+)*$ ]] || bad=1
+        if [ -n "$replacements" ]; then
+            [[ $replacements =~ ^$entry_re(,$entry_re)*$ ]] || bad=1
+            IFS=',' read -r -a entries <<<"$replacements"
+            for entry in ${entries[@]+"${entries[@]}"}; do
+                case ",$names," in
+                    *",${entry%%=*},"*) ;;
+                    *) bad=1 ;;
+                esac
+            done
+        fi
+        [ "$bad" = 0 ] || {
             printf '%s: internal error: malformed row in environments.tsv\n' "$OKF_PROG" >&2
             exit 70
         }

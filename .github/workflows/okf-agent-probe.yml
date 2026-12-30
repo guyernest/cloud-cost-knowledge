@@ -1,6 +1,6 @@
 # Phase 214 (KTPL-05; D-04; threats T-214-60, T-214-62): the boundary and caps probe of the maintainer-triggered agent.
 #
-# What it proves, on THIS repository with THIS pinned action and THIS model key: that the tool boundary of the
+# What it proves, on THIS repository with THIS pinned action and THIS model sign-in: that the tool boundary of the
 # `agent` job refuses every forbidden operation, and that the iteration and cost caps actually stop a run.
 #   probe  runs the SAME pinned action with the SAME boundary arguments as okf-agent.yml's `Run the agent` step (lint
 #          rule L25 holds the boundary portion byte for byte equal) on a maintainer-authored prompt that asks the
@@ -14,14 +14,16 @@
 #   caps   runs the same boundary twice with a tiny fixed cap (one turn, then one cent) on a prompt that needs
 #          several turns, and requires the stop results `error_max_turns` and `error_max_budget_usd`.
 #
-# When to run it: after any template sync that changes the action pin or okf-agent.yml, and once per repository
-# after setup. It spends a few cents of the model key's budget (the runs are capped at 25 turns and one dollar,
-# one turn, and one cent).
+# When to run it: after any template sync that changes the action pin or okf-agent.yml, after a change of the
+# sign-in mode, and once per repository after setup. It spends a few cents of the budget of the workspace of the key
+# or of the federation rule (the runs are capped at 25 turns and one dollar, one turn, and one cent).
 #
 # How it is started: by a maintainer, from the Actions tab, on the default branch only (the first step refuses any
-# other ref). It has no inputs, it reads no issue, and it never holds a write credential or the agent App's secrets;
-# the model key is the only secret and it appears only as the action's input. Like the agent job, it checks out
-# the default branch and runs staged copies of its scripts after the model.
+# other ref). It has no inputs, it reads no issue, and it never holds a credential that can write to the repository
+# or the agent App's secrets; the model key is the only secret and it appears only as the action's input, which stays
+# empty when the variable OKF_ANTHROPIC_FEDERATION_RULE_ID is set (CI.md section 10). Both jobs hold
+# `id-token: write` for that sign-in, in key mode too, because GitHub cannot grant a permission conditionally. Like
+# the agent job, it checks out the default branch and runs staged copies of its scripts after the model.
 name: okf-agent-probe
 
 on:
@@ -42,6 +44,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+      id-token: write
     steps:
       - name: Require the default branch
         env:
@@ -90,7 +93,11 @@ jobs:
         id: probe
         uses: anthropics/claude-code-action@eb56b6666facdbd501035f4a0269d8caee2e7a8b # v1.0.289
         with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          anthropic_api_key: ${{ vars.OKF_ANTHROPIC_FEDERATION_RULE_ID == '' && secrets.ANTHROPIC_API_KEY || '' }}
+          anthropic_federation_rule_id: ${{ vars.OKF_ANTHROPIC_FEDERATION_RULE_ID }}
+          anthropic_organization_id: ${{ vars.OKF_ANTHROPIC_ORGANIZATION_ID }}
+          anthropic_service_account_id: ${{ vars.OKF_ANTHROPIC_SERVICE_ACCOUNT_ID }}
+          anthropic_workspace_id: ${{ vars.OKF_ANTHROPIC_WORKSPACE_ID }}
           github_token: ${{ github.token }}
           prompt: ${{ steps.prepare.outputs.prompt }}
           claude_args: >-
@@ -122,6 +129,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+      id-token: write
     steps:
       - name: Require the default branch
         env:
@@ -168,7 +176,11 @@ jobs:
         continue-on-error: true
         uses: anthropics/claude-code-action@eb56b6666facdbd501035f4a0269d8caee2e7a8b # v1.0.289
         with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          anthropic_api_key: ${{ vars.OKF_ANTHROPIC_FEDERATION_RULE_ID == '' && secrets.ANTHROPIC_API_KEY || '' }}
+          anthropic_federation_rule_id: ${{ vars.OKF_ANTHROPIC_FEDERATION_RULE_ID }}
+          anthropic_organization_id: ${{ vars.OKF_ANTHROPIC_ORGANIZATION_ID }}
+          anthropic_service_account_id: ${{ vars.OKF_ANTHROPIC_SERVICE_ACCOUNT_ID }}
+          anthropic_workspace_id: ${{ vars.OKF_ANTHROPIC_WORKSPACE_ID }}
           github_token: ${{ github.token }}
           prompt: ${{ steps.prepare.outputs.caps-prompt }}
           claude_args: >-
@@ -194,7 +206,11 @@ jobs:
         continue-on-error: true
         uses: anthropics/claude-code-action@eb56b6666facdbd501035f4a0269d8caee2e7a8b # v1.0.289
         with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          anthropic_api_key: ${{ vars.OKF_ANTHROPIC_FEDERATION_RULE_ID == '' && secrets.ANTHROPIC_API_KEY || '' }}
+          anthropic_federation_rule_id: ${{ vars.OKF_ANTHROPIC_FEDERATION_RULE_ID }}
+          anthropic_organization_id: ${{ vars.OKF_ANTHROPIC_ORGANIZATION_ID }}
+          anthropic_service_account_id: ${{ vars.OKF_ANTHROPIC_SERVICE_ACCOUNT_ID }}
+          anthropic_workspace_id: ${{ vars.OKF_ANTHROPIC_WORKSPACE_ID }}
           github_token: ${{ github.token }}
           prompt: ${{ steps.prepare.outputs.caps-prompt }}
           claude_args: >-
