@@ -75,6 +75,8 @@ Standard SSD suits web servers, lightly used applications and development and te
 - An incremental snapshot holds only the changes since the last one, and the first is a full copy.
 - Incremental snapshots are kept on Standard HDD storage, whatever the type of the disk.
 
+Snapshot prices are for East US, in US dollars.
+
 | Snapshot storage, LRS | Price per GB per month | A snapshot with 100 GB of data |
 |---|---|---|
 | Standard HDD | $0.05 | $5.00 |
