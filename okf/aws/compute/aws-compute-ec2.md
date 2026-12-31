@@ -9,6 +9,7 @@ sources:
   - resource: "https://aws.amazon.com/ec2/pricing/on-demand/"
   - resource: "https://aws.amazon.com/vpc/pricing/"
   - resource: "https://aws.amazon.com/ebs/pricing/"
+  - resource: "https://docs.aws.amazon.com/ebs/latest/userguide/general-purpose.html"
   - resource: "https://aws.amazon.com/savingsplans/compute-pricing/"
   - resource: "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonEC2/current/us-east-1/index.csv"
   - resource: "https://pricing.us-east-1.amazonaws.com/savingsPlan/v1.0/aws/AWSComputeSavingsPlan/current/region_index.json"
@@ -41,13 +42,13 @@ Prices vary by region and instance family.
 1. **Terminate stopped instances with orphaned EBS volumes** — Use Cost Explorer to find EC2 stopped instance charges. For each stopped instance, evaluate whether it can be terminated. AMI the instance first if the disk state may be needed. Savings: eliminates EBS volume costs for unused instances.
 2. **Delete orphaned EBS snapshots** — Run `aws ec2 describe-snapshots --owner-ids self` and audit snapshots older than 90 days with no associated AMI or instance. Remove unused snapshots to eliminate per-GB snapshot costs.
 3. **Release unused Elastic IPs** — Run `aws ec2 describe-addresses --query 'Addresses[?AssociationId==null]'` to find unattached EIPs. Release them immediately. Each unattached EIP costs $3.60/month.
-4. **Switch gp2 volumes to gp3** — gp3 is 20% cheaper than gp2 at the same baseline performance (3,000 IOPS, 125 MB/s throughput included). Migration is a live operation with no downtime required.
+4. **Switch gp2 volumes to gp3** — gp3 is 20% cheaper per GB than gp2 and includes 3,000 IOPS and 125 MiB/s. gp2 performance depends on the volume size (3 IOPS per GiB up to 16,000, and 128 to 250 MiB/s), so a gp2 volume that uses more than gp3 includes needs extra IOPS or throughput on gp3, at an extra charge. Migration is a live operation with no downtime required.
 
 ## Optimization Strategies
 
-1. **Use Compute Savings Plans for flexible coverage** — Compute Savings Plans apply to any EC2 instance family, region, OS, and tenancy, as well as AWS Fargate and Lambda. A 1-year Compute Savings Plan offers approximately 40% savings over on-demand; a 3-year plan offers approximately 55%. Unlike EC2 Instance Savings Plans, Compute Savings Plans automatically apply as you change instance types.
+1. **Use Compute Savings Plans for flexible coverage** — Compute Savings Plans apply to any EC2 instance family, region, OS, and tenancy, as well as AWS Fargate and Lambda. AWS states savings of up to 66% over on-demand. The discount you get depends on the instance type, region, operating system, term (1 or 3 years) and payment option. One example, a Linux `c5.xlarge` with shared tenancy in us-east-1, no upfront payment: $0.123/hour for 1 year (about 28% below the on-demand $0.17) and $0.082/hour for 3 years (about 52% below). Unlike EC2 Instance Savings Plans, Compute Savings Plans automatically apply as you change instance types.
 
-2. **EC2 Savings Plans vs. Reserved Instances** — If your workload uses a specific instance family in a fixed region, EC2 Instance Savings Plans offer slightly higher savings than Compute Savings Plans (approximately 5% more). Reserved Instances also offer high savings but are less flexible. Use the AWS Cost Explorer Savings Plans recommendations tool to find the optimal commitment level.
+2. **EC2 Savings Plans vs. Reserved Instances** — If your workload uses a specific instance family in a fixed region, EC2 Instance Savings Plans offer lower prices than Compute Savings Plans: AWS states savings of up to 72%, against up to 66%. For the `c5.xlarge` above, 1 year with no upfront payment, the rate is $0.107/hour instead of $0.123. Reserved Instances also offer high savings but are less flexible. Use the AWS Cost Explorer Savings Plans recommendations tool to find the optimal commitment level.
 
 3. **Spot Instances for stateless and batch workloads** — Spot Instances offer up to 90% discount over on-demand pricing. They are suitable for fault-tolerant, stateless, or interruptible workloads: CI/CD build agents, batch processing, EMR clusters, and development/test environments. Use Spot with Auto Scaling groups and Spot Fleet with `capacity-optimized` allocation strategy to minimize interruptions.
 
@@ -55,7 +56,7 @@ Prices vary by region and instance family.
 
 5. **Right-size using AWS Compute Optimizer** — Enable Compute Optimizer (free service) to get per-instance rightsizing recommendations based on 14 days of CloudWatch metrics. Target utilization: 60-80% CPU average. Instances at < 10% average CPU are significantly oversized.
 
-6. **Schedule dev/test instances** — Use AWS Instance Scheduler or EventBridge + Lambda to automatically stop development and test instances outside working hours (e.g., 8 AM to 6 PM weekdays only). A dev environment running 10 hours/day, 5 days/week uses 40% of a 24/7 schedule.
+6. **Schedule dev/test instances** — Use AWS Instance Scheduler or EventBridge + Lambda to automatically stop development and test instances outside working hours (e.g., 8 AM to 6 PM weekdays only). A dev environment running 10 hours/day, 5 days/week runs 50 of 168 hours a week, about 30% of a 24/7 schedule.
 
 ## Monitoring Checklist
 
