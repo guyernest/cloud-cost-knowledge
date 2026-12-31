@@ -3,14 +3,19 @@ type: "ServiceGuide"
 title: "Amazon S3 Cost Optimization Best Practices"
 description: "Best practices for optimizing Amazon S3 costs"
 status: "unverified"
-tags: ["storage", "prices-as-of-2026-04-02"]
+tags: ["storage", "prices-as-of-2026-12-31"]
 sources:
   - resource: "urn:cost-coach:knowledge:storage/s3"
+  - resource: "https://aws.amazon.com/s3/pricing/"
+  - resource: "https://docs.aws.amazon.com/AmazonS3/latest/userguide/lifecycle-transition-general-considerations.html"
+  - resource: "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/us-east-1/index.csv"
+  - resource: "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3GlacierDeepArchive/current/us-east-1/index.csv"
+  - resource: "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSDataTransfer/current/us-east-1/index.csv"
 tree_path: "storage/s3"
 aliases: ["Amazon Simple Storage Service", "Amazon S3", "S3"]
 usage_types: ["TimedStorage-ByteHrs", "Requests-Tier1", "Requests-Tier2"]
 related_patterns: []
-prices_as_of: "2026-04-02"
+prices_as_of: "2026-12-31"
 ---
 **Also known as:** Amazon Simple Storage Service, Amazon S3, S3
 
@@ -19,12 +24,13 @@ prices_as_of: "2026-04-02"
 ## Top Cost Drivers
 
 1. **Storage by storage class** — S3 Standard costs $0.023/GB/month. S3 Standard-IA costs $0.0125/GB/month (but with a 128 KB minimum and a 30-day minimum storage duration). S3 Glacier Instant Retrieval costs $0.004/GB/month. Objects remaining in S3 Standard indefinitely are the most common source of avoidable S3 spend.
-2. **Request costs** — PUT/COPY/POST/LIST requests cost $0.005 per 1,000; GET/HEAD requests cost $0.0004 per 1,000 for Standard. S3 Intelligent-Tiering and Glacier tiers have higher request costs. High-frequency LIST operations on large buckets can accumulate significant request charges.
-3. **Data retrieval fees** — S3 Standard has no retrieval fees. S3 Standard-IA charges $0.01/GB retrieved. S3 Glacier costs $0.01-$0.03/GB retrieved depending on retrieval speed. Workloads that retrieve IA/Glacier data frequently pay more than they would with Standard storage.
-4. **Data transfer and replication** — S3 Cross-Region Replication (CRR) charges data transfer at $0.02/GB in addition to storage in both regions. Same-Region Replication (SRR) avoids transfer fees. S3 internet egress costs $0.009-$0.09/GB depending on volume.
+2. **Request costs** — PUT/COPY/POST/LIST requests cost $0.005 per 1,000; GET/HEAD requests cost $0.0004 per 1,000 for Standard. S3 Standard-IA and the Glacier classes have higher request costs. High-frequency LIST operations on large buckets can accumulate significant request charges.
+3. **Data retrieval fees** — S3 Standard has no retrieval fees. S3 Standard-IA charges $0.01/GB retrieved. S3 Glacier Flexible Retrieval costs $0.01-$0.03/GB retrieved depending on retrieval speed. Workloads that retrieve IA/Glacier data frequently pay more than they would with Standard storage.
+4. **Data transfer and replication** — S3 Cross-Region Replication (CRR) charges data transfer at $0.02/GB from us-east-1 to most other regions, in addition to storage in both regions. Same-Region Replication (SRR) avoids transfer fees. S3 internet egress costs $0.05-$0.09/GB depending on volume.
 5. **S3 Intelligent-Tiering monitoring fee** — Objects in S3 Intelligent-Tiering incur a $0.0025/1,000 objects monthly monitoring fee. For many small objects (e.g., millions of files < 128 KB), this monitoring fee can exceed the storage savings.
+6. **Lifecycle transition requests** — Each lifecycle transition is charged as a request: in us-east-1, $0.01 per 1,000 objects moved to S3 Standard-IA, $0.02 to Glacier Instant Retrieval, $0.03 to Glacier Flexible Retrieval and $0.05 to Glacier Deep Archive. A small object pays the same fee as a large one, so moving 10 million small objects to Deep Archive costs $500 in fees, however little data they hold. By default, lifecycle rules do not move objects smaller than 128 KB.
 
-*Prices as of 2026-04-02; check the AWS pricing page.*
+*Prices as of 2026-12-31; check the AWS pricing page.*
 
 Prices may vary by region.
 
@@ -41,7 +47,7 @@ Prices may vary by region.
 
 2. **Use S3 Inventory instead of repeated LIST operations** — If your application or ETL pipeline uses frequent `ListObjects` or `ListObjectsV2` calls to enumerate buckets, replace them with S3 Inventory reports (daily or weekly CSV/Parquet files in S3). Inventory costs $0.0025/million objects listed — far cheaper than repeated API calls for large buckets.
 
-3. **Evaluate S3 Glacier Deep Archive for long-term compliance data** — Regulatory data that must be retained for 7+ years but rarely accessed is the ideal fit for Glacier Deep Archive ($0.00099/GB/month). A 1 TB archive costs less than $1.00/month. Retrieval takes 12 hours (standard) or 48 hours (bulk), so this tier is only appropriate for true archive data.
+3. **Evaluate S3 Glacier Deep Archive for long-term compliance data** — Regulatory data that must be retained for 7+ years but rarely accessed is the ideal fit for Glacier Deep Archive ($0.00099/GB/month). A 1 TB (1,024 GB) archive costs about $1.01/month. Retrieval takes 12 hours (standard) or 48 hours (bulk), so this tier is only appropriate for true archive data.
 
 4. **Use S3 Batch Operations for bulk transitions** — Instead of writing custom Lambda functions to process millions of objects, S3 Batch Operations can invoke storage class transitions, tag updates, or custom Lambda functions at scale. Batch Operations cost $0.25 per job + $1.00 per million objects processed.
 
