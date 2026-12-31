@@ -5,3 +5,6 @@ description: "Azure cost guides and cross-service patterns."
 tags: ["azure"]
 ---
 * [Cross-Service Patterns](cross-service/index.md) - Patterns that apply across several Azure services.
+* [Azure Virtual Machines](virtual-machines/index.md) - Sizes, power states and schedules of virtual machines.
+* [Azure Managed Disks](managed-disks/index.md) - Disk types, disks without a machine and snapshots.
+* [Azure Blob Storage](blob-storage/index.md) - Access tiers, lifecycle rules and redundancy.
