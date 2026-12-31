@@ -9,3 +9,4 @@ tags: ["azure"]
 * [Azure Managed Disks](managed-disks/index.md) - Disk types, disks without a machine and snapshots.
 * [Azure Blob Storage](blob-storage/index.md) - Access tiers, lifecycle rules and redundancy.
 * [Azure Application Hosting](app-hosting/index.md) - Azure Functions and Azure Container Apps.
+* [Azure Monitor](monitor/index.md) - Log table plans, retention and the daily cap.
