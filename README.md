@@ -8,8 +8,13 @@ can be added beside it.
 
 ## Before you rely on a page
 
-- **Every page is unverified.** Its status says `unverified`: no person has
-  checked it. Treat it as a draft and check what it says before you act.
+- **Most pages are unverified.** Their status says `unverified`: nobody has
+  checked them. Treat such a page as a draft and check what it says before you
+  act. A page whose status says `verified` shows the line "Verified on" a date
+  "against the sources listed below". On that date a named person, or, where the
+  line says "by an AI agent (Claude)", that AI agent, checked every price and
+  rule on the page against the provider's official pages under its "Sources". It
+  says nothing about changes after that date.
 - **Prices are dated, not current.** A page that states a price says
   "Prices as of" a date. Prices change, and they differ between regions. The
   [AWS pricing pages](https://aws.amazon.com/pricing/) are the authority.
@@ -37,8 +42,10 @@ prices, `prices_as_of`.
 **Body, in this order.**
 
 1. `**Also known as:**` with every alias, as visible text.
-2. `**Cost Explorer usage types:**` with the page's usage types. Every page has
-   this line; a page without one says `none specific to this topic`.
+2. On an AWS page, `**Cost Explorer usage types:**` with the page's usage
+   types. Every AWS page has this line; one without usage types says `none
+   specific to this topic`. Pages of other providers have no such line and an
+   empty `usage_types`.
 3. On some pages, `**Shared with other services:**` with usage types that more
    than one service bills under.
 4. On a page with prices, `*Prices as of YYYY-MM-DD; check the AWS pricing

@@ -3,14 +3,18 @@ type: "ServiceGuide"
 title: "Amazon CloudWatch Cost Optimization Best Practices"
 description: "Best practices for optimizing Amazon CloudWatch costs"
 status: "unverified"
-tags: ["observability", "prices-as-of-2026-04-02"]
+tags: ["observability", "prices-as-of-2026-12-31"]
 sources:
   - resource: "urn:cost-coach:knowledge:observability/cloudwatch"
+  - resource: "https://aws.amazon.com/cloudwatch/pricing/"
+  - resource: "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonCloudWatch/current/index.csv"
+  - resource: "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch_Embedded_Metric_Format.html"
+  - resource: "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/Subscriptions.html"
 tree_path: "observability/cloudwatch"
 aliases: ["Amazon CloudWatch", "AmazonCloudWatch", "CloudWatch", "CW"]
 usage_types: ["CW:Requests"]
 related_patterns: ["container-logging", "lambda-observability"]
-prices_as_of: "2026-04-02"
+prices_as_of: "2026-12-31"
 ---
 **Also known as:** Amazon CloudWatch, AmazonCloudWatch, CloudWatch, CW
 
@@ -22,12 +26,12 @@ prices_as_of: "2026-04-02"
 
 1. **VendedLog:DataScanned-Bytes** — Log Insights query data scanned charges ($0.005/GB scanned). A single expensive query scanning 1 TB costs $5. Repeated ad-hoc queries on large log groups compound quickly.
 2. **VendedLog:Ingestion-Bytes** — Log ingestion costs $0.50/GB. Lambda, API Gateway, and VPC Flow Logs can generate gigabytes per day if retention and filters are not configured.
-3. **CW:MetricMonitorUsage** — Custom metrics cost approximately $0.30/metric/month after the first 10,000 (free tier). High-cardinality namespaces (e.g., one metric per user or request ID) generate thousands of metrics.
+3. **CW:MetricMonitorUsage** — Custom metrics cost $0.30/metric/month for the first 10,000 metrics, and less above that. Only 10 are free. High-cardinality namespaces (e.g., one metric per user or request ID) generate thousands of metrics.
 4. **CW:Alarms** — Standard alarms cost $0.10/alarm/month. High-resolution alarms cost $0.30/alarm/month. Zombie alarms accumulate silently.
 5. **CW:Dashboard** — Each dashboard costs $3.00/month (first 3 are free). Many teams create per-service dashboards that are rarely viewed.
 6. **ContainerInsights** — Container Insights is billed at standard CloudWatch custom metrics and log rates. A large EKS cluster with many pods can generate thousands of metrics per minute.
 
-*Prices as of 2026-04-02; check the AWS pricing page.*
+*Prices as of 2026-12-31; check the AWS pricing page.*
 
 Prices may vary by region.
 
@@ -44,13 +48,13 @@ Prices may vary by region.
 
 2. **Use Metric Math to consolidate GetMetricData calls** — Metric Math lets you compute derived metrics (sums, ratios) server-side without storing separate custom metrics. Instead of emitting `success_rate` as a separate metric, compute it from `success_count / total_count` using Metric Math in your dashboards and alarms.
 
-3. **Export logs to S3 for long-term retention** — CloudWatch log storage costs $0.03/GB/month. S3 Standard-IA or Glacier costs orders of magnitude less. Use CloudWatch Log subscriptions to stream logs to Kinesis Data Firehose → S3 for anything older than 30 days. Keep only recent logs in CloudWatch for active querying.
+3. **Export logs to S3 for long-term retention** — CloudWatch log storage costs $0.03/GB/month. S3 storage classes cost less per GB. A subscription filter forwards log events as they arrive, for example through Amazon Data Firehose to S3; it does not move logs that are already stored. The CloudWatch price page names no charge for the filter itself: the logs still pay ingestion into CloudWatch, and the destination charges its own price. Then set a short retention on the log group.
 
 4. **Audit high-cardinality custom metric namespaces** — Run `aws cloudwatch list-metrics` and look for namespaces with hundreds or thousands of metrics per application. Common culprits: per-request, per-user, or per-session dimensions. Collapse dimensions or remove unused ones.
 
 5. **Reduce Lambda log verbosity** — Lambda functions emit logs for every invocation by default. If a function is invoked millions of times per day, reduce log level to WARN or ERROR in production. Use `LOG_LEVEL` environment variable rather than hard-coded debug logging.
 
-6. **Use embedded metric format (EMF) for Lambda metrics** — Lambda EMF writes custom metrics directly to CloudWatch Logs without additional API calls, and charges the standard log ingestion rate instead of the custom metrics API rate. For high-invocation functions, this can reduce costs vs. direct PutMetricData calls.
+6. **Use embedded metric format (EMF) for Lambda metrics** — EMF writes metrics into CloudWatch Logs, without PutMetricData calls. You pay for log ingestion and storage, and the metrics it creates are charged as custom metrics. What you save is the request charge of PutMetricData, which matters for high-invocation functions.
 
 ## Monitoring Checklist
 
@@ -65,7 +69,7 @@ Prices may vary by region.
 
 | Item | Unit | Approximate Price |
 |------|------|-------------------|
-| Custom metrics | per metric/month | $0.30 (after 10K free) |
+| Custom metrics | per metric/month | $0.30 (first 10,000; 10 are free) |
 | Log ingestion | per GB | $0.50 |
 | Log storage | per GB/month | $0.03 |
 | Log Insights queries | per GB scanned | $0.005 |

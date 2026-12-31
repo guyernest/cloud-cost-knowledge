@@ -46,8 +46,17 @@ usage types appear in the frontmatter and again as visible text. Use relative
 Markdown links that stay inside `okf/`, put them under `## See also`, and end
 each line with the target page's topic key in parentheses.
 
-Keep `status: "unverified"`. A page leaves it only when a named person has
-checked the whole page and is recorded in its `verified` list.
+Keep `status: "unverified"`. A page leaves it only when a named person, or an
+AI agent that is named as such, has checked every price and rule on it against
+the provider's official pages. The entry in its `verified` list says which:
+`by: <name of the person>` or `by: agent:claude` (the AI agent Claude), with the
+day in `at`. Such a page also has:
+
+- a visible line with that day, `*Verified on YYYY-MM-DD against the sources
+  listed below.*`, or for the agent `*Verified on YYYY-MM-DD by an AI agent
+  (Claude) against the sources listed below.*`, each on one line;
+- a `## Sources` section with a link to every address of its `sources`;
+- when it has prices, the same day in `prices_as_of`.
 
 ## Rules
 
