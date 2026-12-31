@@ -9,3 +9,4 @@ tags: ["openai", "openai-api"]
 * [OpenAI API: Batch Processing](openai-api-batch.md) - Helps cut an OpenAI API bill by sending work that can wait through the Batch API.
 * [OpenAI API: Processing Tiers](openai-api-processing-tiers.md) - Helps choose between Standard, faster and cheaper processing in the OpenAI API, and shows what is ending.
 * [OpenAI API: Output and Reasoning Tokens](openai-api-output-and-reasoning.md) - Helps cut an OpenAI API bill by controlling reasoning tokens, output length and tool fees.
+* [OpenAI API: Tracking Spend](openai-api-tracking-spend.md) - Shows where to see, export and limit OpenAI API spend, and what a budget does and does not stop.
