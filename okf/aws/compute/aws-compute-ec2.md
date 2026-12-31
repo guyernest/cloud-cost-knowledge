@@ -3,14 +3,20 @@ type: "ServiceGuide"
 title: "Amazon EC2 Cost Optimization Best Practices"
 description: "Best practices for optimizing Amazon EC2 costs including instances, EBS, and Elastic IPs"
 status: "unverified"
-tags: ["compute", "prices-as-of-2026-04-21"]
+tags: ["compute", "prices-as-of-2026-12-31"]
 sources:
   - resource: "urn:cost-coach:knowledge:compute/ec2"
+  - resource: "https://aws.amazon.com/ec2/pricing/on-demand/"
+  - resource: "https://aws.amazon.com/vpc/pricing/"
+  - resource: "https://aws.amazon.com/ebs/pricing/"
+  - resource: "https://aws.amazon.com/savingsplans/compute-pricing/"
+  - resource: "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonEC2/current/us-east-1/index.csv"
+  - resource: "https://pricing.us-east-1.amazonaws.com/savingsPlan/v1.0/aws/AWSComputeSavingsPlan/current/region_index.json"
 tree_path: "compute/ec2"
 aliases: ["Amazon EC2", "Amazon Elastic Compute Cloud - Compute", "EC2"]
 usage_types: ["BoxUsage", "ElasticIP:IdleAddress"]
 related_patterns: ["right-sizing", "savings-plans"]
-prices_as_of: "2026-04-21"
+prices_as_of: "2026-12-31"
 ---
 **Also known as:** Amazon EC2, Amazon Elastic Compute Cloud - Compute, EC2
 
@@ -20,13 +26,13 @@ prices_as_of: "2026-04-21"
 
 ## Top Cost Drivers
 
-1. **On-demand instance hours** — The default pricing model. Instances running 24/7 on-demand with no commitment are the most expensive option. In us-east-1, a `c5.xlarge` costs approximately $0.17/hour ($124/month), while a 1-year Savings Plan reduces this to approximately $0.10/hour ($73/month).
-2. **EBS volumes and snapshots** — EBS volumes persist independently of instances. Stopped instances still incur EBS storage charges. gp3 volumes cost $0.08/GB/month; io2 volumes cost $0.125/GB/month + $0.065/IOPS/month above 3,000 IOPS. Snapshots cost $0.05/GB/month (incremental after the first).
-3. **Data transfer** — Inter-AZ data transfer costs $0.01/GB each way. Internet-egress data transfer ranges from $0.009 to $0.09/GB depending on volume tier. NAT Gateway adds $0.045/GB processed on top of EC2 data transfer.
-4. **Elastic IP addresses** — Unattached Elastic IPs cost $0.005/hour ($3.60/month each). Elastic IPs attached to running instances are free. Unused EIPs from terminated instances accumulate silently.
+1. **On-demand instance hours** — The default pricing model. Instances running 24/7 on-demand with no commitment are the most expensive option. In us-east-1, a `c5.xlarge` costs approximately $0.17/hour ($124/month), while a 1-year EC2 Instance Savings Plan paid all upfront reduces this to approximately $0.10/hour ($73/month).
+2. **EBS volumes and snapshots** — EBS volumes persist independently of instances. Stopped instances still incur EBS storage charges. gp3 volumes cost $0.08/GB/month; io2 volumes cost $0.125/GB/month + $0.065 per provisioned IOPS/month for the first 32,000 IOPS, with no free IOPS. Snapshots cost $0.05/GB/month (incremental after the first).
+3. **Data transfer** — Inter-AZ data transfer costs $0.01/GB each way. Internet-egress data transfer ranges from $0.05 to $0.09/GB depending on volume tier, after the first 100 GB a month, which is free. NAT Gateway adds $0.045/GB processed on top of EC2 data transfer.
+4. **Elastic IP addresses** — Every public IPv4 address costs $0.005/hour ($3.60/month each), an Elastic IP too, whether it is attached to a running instance or idle. Unused EIPs from terminated instances accumulate silently.
 5. **Dedicated Hosts / Dedicated Instances** — Single-tenant hardware significantly increases costs and should only be used when required for compliance (e.g., BYOL licensing, regulatory isolation).
 
-*Prices as of 2026-04-21; check the AWS pricing page.*
+*Prices as of 2026-12-31; check the AWS pricing page.*
 
 Prices vary by region and instance family.
 
@@ -65,11 +71,11 @@ Prices vary by region and instance family.
 | Item | Unit | Approximate Price (us-east-1) |
 |------|------|-------------------------------|
 | c5.xlarge on-demand | per hour | ~$0.17 |
-| c5.xlarge 1-yr Savings Plan | per hour | ~$0.10 |
+| c5.xlarge 1-yr EC2 Instance Savings Plan, all upfront | per hour | ~$0.10 |
 | gp3 EBS storage | per GB/month | $0.08 |
 | io2 EBS storage | per GB/month | $0.125 |
 | EBS snapshot | per GB/month | $0.05 |
-| Elastic IP (unattached) | per hour | $0.005 |
+| Elastic IP (attached or idle) | per hour | $0.005 |
 | Inter-AZ data transfer | per GB (each way) | $0.01 |
 | Internet egress (first 10 TB) | per GB | $0.09 |
 
