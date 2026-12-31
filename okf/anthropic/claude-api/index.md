@@ -9,3 +9,4 @@ tags: ["anthropic", "claude-api"]
 * [Claude API: Batch Processing](anthropic-claude-api-batch-processing.md) - Helps cut a Claude API bill by sending work that can wait through the Message Batches API.
 * [Claude API: Tokens and Context](anthropic-claude-api-tokens-and-context.md) - Helps cut a Claude API bill by controlling output, thinking, long prompts, images and documents.
 * [Claude API: Tools and Agents](anthropic-claude-api-tools-and-agents.md) - Helps cut the cost of tools and agent loops on the Claude API: tool fees, tool definitions and repeated history.
+* [Claude API: Tracking Spend](anthropic-claude-api-tracking-spend.md) - Shows where to see and limit Claude API spend, and what Cost Coach reads from your organization.
