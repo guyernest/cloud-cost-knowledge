@@ -15,13 +15,15 @@ sources:
   - {title: "Azure Reserved Virtual Machine Instances pricing", resource: "https://azure.microsoft.com/en-us/pricing/reserved-vm-instances/"}
   - {title: "Azure Hybrid Benefit", resource: "https://azure.microsoft.com/en-us/pricing/offers/hybrid-benefit"}
   - {title: "Azure Spot Virtual Machines pricing", resource: "https://azure.microsoft.com/en-us/pricing/spot/"}
+tree_path: "cross-service/commitment-discounts"
 aliases: ["Azure Reservations", "Azure reserved instances", "Azure savings plan for compute", "Azure Hybrid Benefit", "AHB", "Azure Spot VMs", "Azure commitment discounts"]
-related_patterns: ["azure-cross-service-waste-and-rightsizing"]
+usage_types: []
+related_patterns: []
 prices_as_of: "2026-12-28"
 ---
 **Also known as:** Azure Reservations, Azure reserved instances, Azure savings plan for compute, Azure Hybrid Benefit (AHB), Azure Spot VMs, Azure commitment discounts
 
-*Prices as of 2026-12-28; check the Azure pricing pages.*
+*Prices as of 2026-12-28; check the Azure pricing page.*
 
 *Unverified: the facts on this page were reported in issue #6 with the Microsoft sources listed below. They have not yet been checked against those sources. Every percentage is a maximum ("up to"); your actual discount depends on the region, VM series, term and payment option.*
 
@@ -83,5 +85,5 @@ This does not end all reservation exchanges. It applies only to reservations bou
 
 ## See also
 
-- [Azure: Remove Waste and Rightsize Before Committing](azure-cross-service-waste-and-rightsizing.md)
-- [AWS Savings Plans: Commit for Compute Discounts](../../aws/cross-service/aws-cross-service-savings-plans.md) (the AWS version of this pattern)
+- [Azure: Remove Waste and Rightsize Before Committing](azure-cross-service-waste-and-rightsizing.md) (Azure waste removal)
+- [AWS Savings Plans: Commit for Compute Discounts, the AWS version of this pattern](../../aws/cross-service/aws-cross-service-savings-plans.md) (Savings Plans)

@@ -10,7 +10,9 @@ sources:
   - {title: "Issue #3", resource: "https://github.com/guyernest/cloud-cost-knowledge/issues/3"}
   - {title: "States and billing status of Azure Virtual Machines", resource: "https://learn.microsoft.com/en-us/azure/virtual-machines/states-billing"}
   - {title: "az vm stop (Azure CLI reference)", resource: "https://learn.microsoft.com/en-us/cli/azure/vm#az-vm-stop"}
+tree_path: "cross-service/waste-and-rightsizing"
 aliases: ["Azure waste removal", "Azure rightsizing"]
+usage_types: []
 related_patterns: []
 prices_as_of: "2026-12-28"
 ---
@@ -63,5 +65,5 @@ Buy commitment discounts only after the steps above, and size them to the cleane
 
 ## See also
 
-- [Right-Sizing: Cross-Service Compute Optimization](../../aws/cross-service/aws-cross-service-right-sizing.md) (the AWS version of this pattern)
-- [Instance Scheduling: Stop Paying for Idle Non-Production Resources](../../aws/cross-service/aws-cross-service-instance-scheduling.md) (AWS)
+- [Right-Sizing: Cross-Service Compute Optimization, the AWS version of this pattern](../../aws/cross-service/aws-cross-service-right-sizing.md) (Right-sizing)
+- [Instance Scheduling: Stop Paying for Idle Non-Production Resources, AWS](../../aws/cross-service/aws-cross-service-instance-scheduling.md) (Instance scheduling)
