@@ -10,3 +10,4 @@ tags: ["azure"]
 * [Azure Blob Storage](blob-storage/index.md) - Access tiers, lifecycle rules and redundancy.
 * [Azure Application Hosting](app-hosting/index.md) - Azure Functions and Azure Container Apps.
 * [Azure Monitor](monitor/index.md) - Log table plans, retention and the daily cap.
+* [Azure Network](network/index.md) - Data transfer, NAT gateway, public addresses and private endpoints.
