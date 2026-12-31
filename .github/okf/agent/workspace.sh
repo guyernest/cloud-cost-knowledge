@@ -18,7 +18,9 @@
 #       values only (outputs `prompt` and `caps-prompt`).
 #   workspace.sh package   (after the model ran, always; run from the trusted copy, plan 214-15)
 #       Turns the workspace's changes into agent.patch (text only, capped), with base.txt, date.txt and
-#       status.txt (the agent step's outcome) in $RUNNER_TEMP/okf-result. A binary entry, or a patch over
+#       package.txt in the quarantine $RUNNER_TEMP/okf-package. The directory the job uploads,
+#       $RUNNER_TEMP/okf-result, gets status.txt (the agent step's outcome) and nothing else: only
+#       `contain.sh release` moves the rest there, after every check succeeded. A binary entry, or a patch over
 #       the cap, writes package.txt = patch and no patch. It refuses to run git unless `contain.sh verify`
 #       passed (the marker $RUNNER_TEMP/okf-agent/verify.ok), leaves a status-only result for a contained run,
 #       and runs every git command with no system or global config, no fsmonitor and no hooks.
@@ -320,10 +322,11 @@ git_safe() {
 
 cmd_package() {
     local temp="${RUNNER_TEMP:?RUNNER_TEMP is not set}"
-    local state="$temp/okf-agent" result="$temp/okf-result" status="${OKF_AGENT_OUTCOME:-}" reason=""
+    local state="$temp/okf-agent" result="$temp/okf-result" held="$temp/okf-package" status="${OKF_AGENT_OUTCOME:-}" reason=""
     [[ $status =~ ^[a-z]{1,16}$ ]] || status=unknown
-    rm -rf "$result"
-    mkdir -p "$result"
+    # `result` is the directory the job uploads; everything but the status waits in `held` for `contain.sh release`.
+    rm -rf "$result" "$held"
+    mkdir -p "$result" "$held"
     # A run contained by an earlier check (contain.sh verify) leaves only its reason: nothing of it is packaged.
     if [ -f "$state/contained.txt" ] && [ ! -L "$state/contained.txt" ]; then
         reason="$(head -c 64 "$state/contained.txt" | tr -d '\n')"
@@ -334,18 +337,18 @@ cmd_package() {
     printf '%s\n' "$status" >"$result/status.txt"
     # A prepare step that did not finish leaves no state: nothing to package.
     if [ ! -f "$state/base-tree" ] || [ ! -f "$state/base.txt" ] || [ ! -f "$state/date.txt" ]; then
-        printf 'prepare\n' >"$result/package.txt"
+        printf 'prepare\n' >"$held/package.txt"
         return 0
     fi
-    cp "$state/base.txt" "$result/base.txt"
-    cp "$state/date.txt" "$result/date.txt"
+    cp "$state/base.txt" "$held/base.txt"
+    cp "$state/date.txt" "$held/date.txt"
     if [ "$status" != success ]; then
-        printf 'agent\n' >"$result/package.txt"
+        printf 'agent\n' >"$held/package.txt"
         return 0
     fi
     # No git command before the workspace's git state was proven unchanged.
     if [ ! -f "$state/verify.ok" ] || [ -L "$state/verify.ok" ]; then
-        printf 'verify\n' >"$result/package.txt"
+        printf 'verify\n' >"$held/package.txt"
         return 0
     fi
     local base_tree
@@ -356,7 +359,7 @@ cmd_package() {
     # anyway the package is refused rather than shipped.
     git_safe add -A
     if git_safe diff --cached --name-only --no-renames "$base_tree" | grep -q '^\.okf-snapshot/'; then
-        printf 'patch\n' >"$result/package.txt"
+        printf 'patch\n' >"$held/package.txt"
         return 0
     fi
     # A binary change, or an attribute that hides the content, cannot be reviewed as text: refuse it.
@@ -364,18 +367,18 @@ cmd_package() {
     numstat="$(git_safe diff --cached --numstat --no-renames --no-ext-diff --no-textconv "$base_tree")"
     binary="$(printf '%s\n' "$numstat" | grep -c -E '^-	-	' || true)"
     if [ "${binary:-0}" -gt 0 ]; then
-        printf 'patch\n' >"$result/package.txt"
+        printf 'patch\n' >"$held/package.txt"
         return 0
     fi
-    git_safe diff --cached --no-renames --full-index --text --no-ext-diff --no-textconv "$base_tree" >"$result/agent.patch"
+    git_safe diff --cached --no-renames --full-index --text --no-ext-diff --no-textconv "$base_tree" >"$held/agent.patch"
     local size
-    size="$(wc -c <"$result/agent.patch" | tr -d ' ')"
+    size="$(wc -c <"$held/agent.patch" | tr -d ' ')"
     if [ "$size" -gt "$PATCH_LIMIT" ]; then
-        rm -f "$result/agent.patch"
-        printf 'patch\n' >"$result/package.txt"
+        rm -f "$held/agent.patch"
+        printf 'patch\n' >"$held/package.txt"
         return 0
     fi
-    printf 'ok\n' >"$result/package.txt"
+    printf 'ok\n' >"$held/package.txt"
 }
 
 case "${1:-}" in

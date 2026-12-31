@@ -2,6 +2,7 @@
 type: "Index"
 title: "Cloud Cost Knowledge"
 description: "Cloud cost optimization pages, one directory per provider."
-tags: ["aws"]
+tags: ["aws", "azure"]
 ---
 * [AWS Cost Optimization](aws/index.md) - AWS cost guides, tagging remediation and cross-service patterns.
+* [Azure Cost Optimization](azure/index.md) - Azure cost guides and cross-service patterns.

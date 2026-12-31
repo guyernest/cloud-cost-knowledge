@@ -15,11 +15,12 @@
 #   cannot-read <item>: <reason>     the setting could not be read (a 403 names the GitHub App
 #                                    permission the read needs; a 404 on a settings endpoint is never
 #                                    read as "all good")
-#   note <item>: <text>              context for an ok item (only actions.fork-approval on a private
+#   note <item>: <text>              context for an ok item (actions.fork-approval on a private
 #                                    repository whose fork pull requests run no workflows: stricter than
-#                                    the floor, so ok; and ruleset.bypass under --variables-from-env, where
-#                                    the read-only token is not given bypass_actors); never counted, never
-#                                    a drift
+#                                    the floor, so ok; ruleset.bypass under --variables-from-env, where
+#                                    the read-only token is not given bypass_actors; and
+#                                    secret.agent.ANTHROPIC_API_KEY, which names the active sign-in mode);
+#                                    never counted, never a drift
 # The last line is `okf-doctor: <N> drift, <M> ok`, where N counts every item that is not ok (drift and
 # cannot-read alike). Only secret NAMES are ever listed, never a value.
 #
@@ -28,6 +29,12 @@
 # environment.<env>.branch-policy, secret.<env>.<NAME>, repo-secret.<NAME>, label.<name>,
 # variable.OKF_AGENT_BOT_LOGIN, variable.OKF_MAINTENANCE_ENABLED, variable.OKF_BUNDLE_PATH,
 # codeowners.placeholder, codeowners.coverage, codeowners.errors.
+#
+# The model sign-in (secret.agent.ANTHROPIC_API_KEY) is ok with the secret, or with the federation variables that
+# environments.tsv lists as its replacement, all set in that environment (.github/okf/CI.md section 10). The first
+# variable is the switch the workflow tests: when it is set, a missing second one is drift even with the secret there,
+# because the workflow then passes no key. A switch set as a repository variable only is drift too, since the workflow
+# would use it (an organization variable is not looked at; with --variables-from-env neither is read).
 #
 # Exit 0: every item is ok. 1: any drift or unreadable item. 2: usage error or an unreachable repository.
 # It compares against the same files the bootstrap applies: okf-settings/ruleset.json, environments.tsv
@@ -164,9 +171,43 @@ branch_policy_item() {
     report_reasons "$item" "$( { okf_env_flag_reasons "$envf"; okf_policy_reasons "$ef"; } )"
 }
 
-# secret_items <env> <names, comma separated> <environment state>
+# replaced_secret_item <env> <secret> <variables that replace it> <secret present: 1|0>: ok with either way of signing
+# in, with a note that names the active one.
+replaced_secret_item() {
+    local env="$1" name="$2" variables="$3" present="$4" item="secret.$1.$2" switch others
+    switch="${variables%% *}"
+    others="${variables#* }"
+    okf_alternative_state "$env" "$variables"
+    case "$OKF_ALT_STATE" in
+        cannot-read) okf_report cannot-read "$item" "$OKF_GET_REASON" ;;
+        partial) okf_report drift "$item" "$switch is set but $OKF_ALT_MISSING is not, so the workflow passes no key and cannot sign in (.github/okf/CI.md section 10)" ;;
+        active)
+            okf_report ok "$item"
+            if [ "$present" = 1 ]; then
+                printf 'note %s: the model sign-in is workload identity federation; the secret is left over and not used: run okf-agent-probe, then delete the secret\n' "$item"
+            else
+                printf 'note %s: the model sign-in is workload identity federation\n' "$item"
+            fi
+            ;;
+        *)
+            variable_value "$switch"
+            if [ "$VAR_STATE" = cannot-read ]; then
+                okf_report cannot-read "$item" "$VAR_REASON"
+            elif [ "$VAR_STATE" = set ]; then
+                okf_report drift "$item" "$switch is a repository variable, which the workflow uses. Set it in environment $env and delete the repository one (.github/okf/CI.md section 10)"
+            elif [ "$present" = 1 ]; then
+                okf_report ok "$item"
+                printf 'note %s: the model sign-in is the API key\n' "$item"
+            else
+                okf_report drift "$item" "$name is not set in environment $env, nor are $switch and $others; see .github/okf/CI.md section 10, or: gh secret set $name --env $env --repo $OKF_REPO"
+            fi
+            ;;
+    esac
+}
+
+# secret_items <env> <names, comma separated> <environment state> <replacements>
 secret_items() {
-    local env="$1" names="$2" state="$3" sf="$OKF_TMP/secrets-$1.json" have name
+    local env="$1" names="$2" state="$3" replacements="$4" sf="$OKF_TMP/secrets-$1.json" have name variables present
     local -a list
     IFS=',' read -r -a list <<<"$names"
     if [ "$state" = absent ]; then
@@ -179,17 +220,23 @@ secret_items() {
     fi
     have="$(jq -s -r '.[] | (.secrets // [])[] | .name' "$sf" 2>/dev/null | tr '\n' ' ')"
     for name in "${list[@]}"; do
-        case " $have " in
-            *" $name "*) okf_report ok "secret.$env.$name" ;;
-            *) okf_report drift "secret.$env.$name" "not set in environment $env; place it by hand: gh secret set $name --env $env --repo $OKF_REPO" ;;
-        esac
+        present=0
+        if okf_in_list "$have" "$name"; then present=1; fi
+        variables="$(okf_alternative_for "$replacements" "$name")"
+        if [ -n "$variables" ]; then
+            replaced_secret_item "$env" "$name" "$variables" "$present"
+        elif [ "$present" = 1 ]; then
+            okf_report ok "secret.$env.$name"
+        else
+            okf_report drift "secret.$env.$name" "not set in environment $env; place it by hand: gh secret set $name --env $env --repo $OKF_REPO"
+        fi
     done
 }
 
 # environment_items: each environment, its deployment policy and its secret names.
 environment_items() {
-    local env names envf state
-    while IFS=$'\t' read -r env names <&3; do
+    local env names replacements envf state
+    while IFS=$'\t' read -r env names replacements <&3; do
         envf="$OKF_TMP/env-$env.json"
         if okf_api_get "environment.$env" "repos/$OKF_REPO/environments/$env" "$envf"; then
             state=present
@@ -204,19 +251,19 @@ environment_items() {
             okf_report cannot-read "environment.$env" "$OKF_GET_REASON"
             okf_report cannot-read "environment.$env.branch-policy" "the environment could not be read (see environment.$env)"
         fi
-        secret_items "$env" "$names" "$state"
+        secret_items "$env" "$names" "$state" "$replacements"
     done 3< <(okf_tsv_rows "$OKF_ENVIRONMENTS_TSV")
 }
 
 # repo_secret_items: a repository-level secret with a name reserved for an environment is drift.
 repo_secret_items() {
-    local sf="$OKF_TMP/repo-secrets.json" env names name have="" ok_read=1
+    local sf="$OKF_TMP/repo-secrets.json" env names _replacements name have="" ok_read=1
     local -a list
     okf_api_get repo-secret.list "repos/$OKF_REPO/actions/secrets" "$sf" --paginate || ok_read=0
     if [ "$ok_read" = 1 ]; then
         have="$(jq -s -r '.[] | (.secrets // [])[] | .name' "$sf" 2>/dev/null | tr '\n' ' ')"
     fi
-    while IFS=$'\t' read -r env names <&3; do
+    while IFS=$'\t' read -r env names _replacements <&3; do
         IFS=',' read -r -a list <<<"$names"
         for name in "${list[@]}"; do
             if [ "$ok_read" = 0 ]; then
