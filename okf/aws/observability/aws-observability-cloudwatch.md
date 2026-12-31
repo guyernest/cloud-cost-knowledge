@@ -3,14 +3,16 @@ type: "ServiceGuide"
 title: "Amazon CloudWatch Cost Optimization Best Practices"
 description: "Best practices for optimizing Amazon CloudWatch costs"
 status: "unverified"
-tags: ["observability", "prices-as-of-2026-04-02"]
+tags: ["observability", "prices-as-of-2026-12-31"]
 sources:
   - resource: "urn:cost-coach:knowledge:observability/cloudwatch"
+  - resource: "https://aws.amazon.com/cloudwatch/pricing/"
+  - resource: "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonCloudWatch/current/index.csv"
 tree_path: "observability/cloudwatch"
 aliases: ["Amazon CloudWatch", "AmazonCloudWatch", "CloudWatch", "CW"]
 usage_types: ["CW:Requests"]
 related_patterns: ["container-logging", "lambda-observability"]
-prices_as_of: "2026-04-02"
+prices_as_of: "2026-12-31"
 ---
 **Also known as:** Amazon CloudWatch, AmazonCloudWatch, CloudWatch, CW
 
@@ -22,12 +24,12 @@ prices_as_of: "2026-04-02"
 
 1. **VendedLog:DataScanned-Bytes** — Log Insights query data scanned charges ($0.005/GB scanned). A single expensive query scanning 1 TB costs $5. Repeated ad-hoc queries on large log groups compound quickly.
 2. **VendedLog:Ingestion-Bytes** — Log ingestion costs $0.50/GB. Lambda, API Gateway, and VPC Flow Logs can generate gigabytes per day if retention and filters are not configured.
-3. **CW:MetricMonitorUsage** — Custom metrics cost approximately $0.30/metric/month after the first 10,000 (free tier). High-cardinality namespaces (e.g., one metric per user or request ID) generate thousands of metrics.
+3. **CW:MetricMonitorUsage** — Custom metrics cost $0.30/metric/month for the first 10,000 metrics, and less above that. Only 10 are free. High-cardinality namespaces (e.g., one metric per user or request ID) generate thousands of metrics.
 4. **CW:Alarms** — Standard alarms cost $0.10/alarm/month. High-resolution alarms cost $0.30/alarm/month. Zombie alarms accumulate silently.
 5. **CW:Dashboard** — Each dashboard costs $3.00/month (first 3 are free). Many teams create per-service dashboards that are rarely viewed.
 6. **ContainerInsights** — Container Insights is billed at standard CloudWatch custom metrics and log rates. A large EKS cluster with many pods can generate thousands of metrics per minute.
 
-*Prices as of 2026-04-02; check the AWS pricing page.*
+*Prices as of 2026-12-31; check the AWS pricing page.*
 
 Prices may vary by region.
 
@@ -65,7 +67,7 @@ Prices may vary by region.
 
 | Item | Unit | Approximate Price |
 |------|------|-------------------|
-| Custom metrics | per metric/month | $0.30 (after 10K free) |
+| Custom metrics | per metric/month | $0.30 (first 10,000; 10 are free) |
 | Log ingestion | per GB | $0.50 |
 | Log storage | per GB/month | $0.03 |
 | Log Insights queries | per GB scanned | $0.005 |
