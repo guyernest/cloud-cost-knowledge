@@ -103,3 +103,4 @@ The example assumes:
 - [Effort](https://platform.claude.com/docs/en/build-with-claude/effort)
 
 ## See also
+- [Claude API: Prompt Caching](anthropic-claude-api-prompt-caching.md) (Claude prompt caching)

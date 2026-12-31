@@ -5,3 +5,4 @@ description: "Cost guides for the Claude API."
 tags: ["anthropic", "claude-api"]
 ---
 * [Claude API: Choose a Model for the Price of the Work](anthropic-claude-api-model-choice.md) - Helps cut a Claude API bill by matching the model to the work and testing a smaller model safely.
+* [Claude API: Prompt Caching](anthropic-claude-api-prompt-caching.md) - Helps cut the input cost of repeated context in the Claude API, and shows when a cache write pays.
