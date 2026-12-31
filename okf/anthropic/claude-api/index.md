@@ -8,3 +8,4 @@ tags: ["anthropic", "claude-api"]
 * [Claude API: Prompt Caching](anthropic-claude-api-prompt-caching.md) - Helps cut the input cost of repeated context in the Claude API, and shows when a cache write pays.
 * [Claude API: Batch Processing](anthropic-claude-api-batch-processing.md) - Helps cut a Claude API bill by sending work that can wait through the Message Batches API.
 * [Claude API: Tokens and Context](anthropic-claude-api-tokens-and-context.md) - Helps cut a Claude API bill by controlling output, thinking, long prompts, images and documents.
+* [Claude API: Tools and Agents](anthropic-claude-api-tools-and-agents.md) - Helps cut the cost of tools and agent loops on the Claude API: tool fees, tool definitions and repeated history.
