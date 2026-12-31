@@ -3,32 +3,36 @@ type: "ServiceGuide"
 title: "CloudWatch Metrics: EMF vs PutMetricData"
 description: "EMF vs PutMetricData guidance for cost-effective custom metrics"
 status: "unverified"
-tags: ["observability", "prices-as-of-2026-04-02"]
+tags: ["observability", "prices-as-of-2026-12-31"]
 sources:
   - resource: "urn:cost-coach:knowledge:observability/cloudwatch/metrics"
+  - resource: "https://aws.amazon.com/cloudwatch/pricing/"
+  - resource: "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonCloudWatch/current/us-east-1/index.csv"
+  - resource: "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch_Embedded_Metric_Format.html"
 tree_path: "observability/cloudwatch/metrics"
 aliases: ["CloudWatch Metrics"]
 usage_types: ["CW:GMD-Metrics", "CW:MetricMonitorUsage"]
 related_patterns: ["lambda-observability"]
-prices_as_of: "2026-04-02"
+prices_as_of: "2026-12-31"
 ---
 **Also known as:** CloudWatch Metrics
 
 **Cost Explorer usage types:** `CW:GMD-Metrics`, `CW:MetricMonitorUsage`
 
-*Prices as of 2026-04-02; check the AWS pricing page.*
+*Prices as of 2026-12-31; check the AWS pricing page.*
 
 ## When to Use Embedded Metric Format (EMF)
 
 Embedded Metric Format publishes custom CloudWatch metrics through CloudWatch Logs
-instead of the PutMetricData API. This is significantly cheaper for high-volume
-metric publishing.
+instead of the PutMetricData API. It avoids the request charge of that API, which matters for
+high-volume publishing. The metrics themselves cost the same as any custom metric.
 
 **Cost comparison:**
 - **PutMetricData API:** $0.01 per 1,000 API calls. A Lambda function invoked 1M
   times/month publishing 3 metrics per invocation = 3M API calls = $30/month.
 - **EMF via CloudWatch Logs:** $0.50/GB log ingestion. The same 3M metric entries
-  as structured log lines (~200 bytes each) = ~0.6 GB = $0.30/month.
+  as structured log lines (~200 bytes each) = ~0.6 GB = $0.30/month, plus the custom
+  metrics, charged as with PutMetricData.
 
 **When EMF wins:** High-invocation Lambda functions, ECS containers emitting per-request
 metrics, any workload publishing more than ~50,000 metrics/month.
