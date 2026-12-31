@@ -9,6 +9,8 @@ sources:
   - resource: "https://aws.amazon.com/cloudwatch/pricing/"
   - resource: "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonCloudWatch/current/us-east-1/index.csv"
   - resource: "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch_Embedded_Metric_Format.html"
+  - resource: "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch_Embedded_Metric_Format_Specification.html"
+  - resource: "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/publishingMetrics.html"
 tree_path: "observability/cloudwatch/metrics"
 aliases: ["CloudWatch Metrics"]
 usage_types: ["CW:GMD-Metrics", "CW:MetricMonitorUsage"]
@@ -37,8 +39,9 @@ high-volume publishing. The metrics themselves cost the same as any custom metri
 **When EMF wins:** High-invocation Lambda functions, ECS containers emitting per-request
 metrics, any workload publishing more than ~50,000 metrics/month.
 
-**When PutMetricData wins:** Low-volume metric publishing (<1,000 calls/month), metrics
-from services without a log pipeline, or when you need sub-second metric resolution.
+**When PutMetricData wins:** Low-volume metric publishing (<1,000 calls/month) or metrics
+from services without a log pipeline. Resolution is no reason to choose between them:
+both publish high-resolution metrics, down to 1 second (in EMF, `"StorageResolution": 1`).
 
 ## How to Use EMF
 
@@ -93,8 +96,9 @@ Write JSON to stdout in EMF format. CloudWatch Logs agent picks it up automatica
    or per-user dimensions.
 3. **Set log retention** -- EMF metrics are extracted from logs, but the log data
    persists. Set 1-7 day retention on metric-only log groups to avoid storage costs.
-4. **Use EMF for Lambda by default** -- Unless you need alarm resolution under 60
-   seconds, EMF is always cheaper for Lambda custom metrics.
+4. **Use EMF for Lambda by default** -- It avoids the PutMetricData request charge; you
+   pay log ingestion instead. An alarm with a period of 10 or 30 seconds needs a
+   high-resolution metric, which EMF can publish too, and is charged at a higher rate.
 
 ## See also
 
