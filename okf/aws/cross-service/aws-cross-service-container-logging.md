@@ -3,22 +3,23 @@ type: "CrossServicePattern"
 title: "Container Log Cost Optimization"
 description: "Cross-cutting pattern for container log cost optimization with CloudWatch"
 status: "unverified"
-tags: ["cross-service", "prices-as-of-2026-04-02"]
+tags: ["cross-service", "prices-as-of-2026-12-31"]
 sources:
   - resource: "urn:cost-coach:knowledge:_cross_service/container-logging"
   - resource: "https://docs.aws.amazon.com/eks/latest/best-practices/cost-opt-observability.html"
   - resource: "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/S3Export.html"
+  - resource: "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonCloudWatch/current/us-east-1/index.csv"
 tree_path: "_cross_service/container-logging"
 aliases: ["Container logging"]
 usage_types: []
 related_patterns: []
-prices_as_of: "2026-04-02"
+prices_as_of: "2026-12-31"
 ---
 **Also known as:** Container logging
 
 **Cost Explorer usage types:** none specific to this topic
 
-*Prices as of 2026-04-02; check the AWS pricing page.*
+*Prices as of 2026-12-31; check the AWS pricing page.*
 
 ## Problem
 
