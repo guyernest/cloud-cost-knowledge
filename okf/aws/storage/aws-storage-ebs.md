@@ -3,27 +3,30 @@ type: "ServiceGuide"
 title: "Amazon EBS Cost Optimization Best Practices"
 description: "Helps cut EBS costs from volume type mismatches, orphaned volumes, over-provisioned IOPS and accumulating snapshots."
 status: "unverified"
-tags: ["storage", "prices-as-of-2026-04-03"]
+tags: ["storage", "prices-as-of-2026-12-31"]
 sources:
   - resource: "urn:cost-coach:knowledge:storage/ebs"
+  - resource: "https://aws.amazon.com/ebs/pricing/"
+  - resource: "https://docs.aws.amazon.com/ebs/latest/userguide/ebs-snapshots.html"
+  - resource: "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonEC2/current/us-east-1/index.csv"
 tree_path: "storage/ebs"
 aliases: ["Amazon Elastic Block Store", "Amazon EBS", "EBS"]
 usage_types: ["EBS:VolumeUsage", "EBS:VolumeUsage.gp3", "EBS:VolumeUsage.io2", "EBS:SnapshotUsage"]
 related_patterns: []
-prices_as_of: "2026-04-03"
+prices_as_of: "2026-12-31"
 ---
 **Also known as:** Amazon Elastic Block Store, Amazon EBS, EBS
 
 **Cost Explorer usage types:** `EBS:VolumeUsage`, `EBS:VolumeUsage.gp3`, `EBS:VolumeUsage.io2`, `EBS:SnapshotUsage`
 
-*Prices as of 2026-04-03; check the AWS pricing page.*
+*Prices as of 2026-12-31; check the AWS pricing page.*
 
 ## Top Cost Drivers
 
-1. **Volume type mismatch** — gp2 volumes cost 20% more than gp3 at the same baseline performance. io1/io2 volumes at $0.125/GB/month + $0.065/provisioned IOPS/month are dramatically more expensive than gp3 — yet many workloads don't need provisioned IOPS.
+1. **Volume type mismatch** — gp2 volumes cost 25% more than gp3 at the same baseline performance. io1/io2 volumes at $0.125/GB/month + $0.065/provisioned IOPS/month are dramatically more expensive than gp3 — yet many workloads don't need provisioned IOPS.
 2. **Orphaned volumes** — Volumes that remain after instance termination (`DeleteOnTermination: false`) incur storage charges indefinitely. These are invisible in EC2 console unless you check the Volumes panel.
 3. **Over-provisioned io2 IOPS** — Each provisioned IOPS costs $0.065/month. A volume provisioned at 10,000 IOPS but consistently using 2,000 wastes $520/month in unused IOPS.
-4. **Snapshot accumulation** — Snapshots cost $0.05/GB/month (incremental). Automated backup policies that never clean up old snapshots grow linearly. A 500 GB volume with 30 daily snapshots can cost $750/month in snapshot storage.
+4. **Snapshot accumulation** — Snapshots cost $0.05/GB/month (incremental). Automated backup policies that never clean up old snapshots grow linearly. The first snapshot stores all data written to the volume, and each later one stores only the blocks that changed. For a full 500 GB volume with 10 GB of new changes a day, 30 daily snapshots hold about 790 GB, or $39.50/month.
 
 ## Quick Wins
 
