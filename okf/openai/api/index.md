@@ -5,3 +5,4 @@ description: "Cost guides for the OpenAI API."
 tags: ["openai", "openai-api"]
 ---
 * [OpenAI API: Choose a Model for the Price of the Work](openai-api-model-choice.md) - Helps cut an OpenAI API bill by matching the model to the work and replacing models that cost more or are ending.
+* [OpenAI API: Prompt Caching](openai-api-prompt-caching.md) - Helps cut the input cost of repeated context in the OpenAI API, and shows when a cache write pays.
