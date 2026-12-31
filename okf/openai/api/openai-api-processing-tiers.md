@@ -94,9 +94,9 @@ The example assumes:
 - Somebody is waiting: a batch or a discounted window trades time for price.
 - Background mode stores response data temporarily, also when you use zero data retention, so check your data rules.
 
-## Where to see your figures
+## Cost Coach
 
-Cost Coach can't read OpenAI spend. The page on tracking OpenAI spend tells where to find your figures.
+Cost Coach can't read OpenAI spend.
 
 ## Sources
 
@@ -109,3 +109,8 @@ Cost Coach can't read OpenAI spend. The page on tracking OpenAI spend tells wher
 - [Batch API](https://developers.openai.com/api/docs/guides/batch)
 - [Prompt caching](https://developers.openai.com/api/docs/guides/prompt-caching)
 - [Deprecations](https://developers.openai.com/api/docs/deprecations)
+
+## See also
+
+- [OpenAI API: Batch Processing](openai-api-batch.md) (OpenAI Batch API)
+- [OpenAI API: Tracking Spend](openai-api-tracking-spend.md) (OpenAI spend tracking)

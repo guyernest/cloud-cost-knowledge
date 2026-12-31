@@ -36,7 +36,7 @@ The prices are in dollars per million tokens, for requests with up to 272,000 in
 | gpt-6.1-terra | $1 | $0.50 | $5 | $2.50 |
 | gpt-6-luna | $0.10 | $0.05 | $0.50 | $0.25 |
 
-The Batch price table also lists cached-input and cache-write prices for these four models. For `gpt-4.1` and `gpt-4o`, it lists no cached-input price.
+The Batch price table also lists cached-input and cache-write prices for these four models.
 
 ## What fits a batch
 
@@ -98,11 +98,9 @@ The requests need at least 4 batches, because one batch holds up to 50,000.
 - Each step needs the result of the step before, as in many agent loops.
 - Your data rules require zero data retention.
 
-The page on OpenAI processing tiers describes other ways to pay less for work that can wait.
+## Cost Coach
 
-## Where to see your figures
-
-Cost Coach can't read OpenAI spend. The page on tracking OpenAI spend tells where to find your figures.
+Cost Coach can't read OpenAI spend.
 
 ## Sources
 
@@ -110,3 +108,8 @@ Cost Coach can't read OpenAI spend. The page on tracking OpenAI spend tells wher
 - [Batch API FAQ](https://help.openai.com/en/articles/9197833-batch-api-faq)
 - [Pricing](https://developers.openai.com/api/docs/pricing)
 - [Prompt caching](https://developers.openai.com/api/docs/guides/prompt-caching)
+
+## See also
+
+- [OpenAI API: Processing Tiers](openai-api-processing-tiers.md) (OpenAI processing tiers)
+- [OpenAI API: Tracking Spend](openai-api-tracking-spend.md) (OpenAI spend tracking)

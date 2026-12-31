@@ -101,9 +101,9 @@ A prompt of 500 tokens is below the 1,024-token caching minimum, so nothing is c
 - Hard reasoning, complex debugging and deep planning are what OpenAI names `high` effort for.
 - Stay when lower effort gives answers that you have to redo.
 
-## Where to see your figures
+## Cost Coach
 
-Cost Coach can't read OpenAI spend. The page on tracking OpenAI spend tells where to find your figures.
+Cost Coach can't read OpenAI spend.
 
 ## Sources
 
@@ -113,3 +113,8 @@ Cost Coach can't read OpenAI spend. The page on tracking OpenAI spend tells wher
 - [GPT-6.2 Sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol)
 - [Cost optimization](https://developers.openai.com/api/docs/guides/cost-optimization)
 - [Prompt caching](https://developers.openai.com/api/docs/guides/prompt-caching)
+
+## See also
+
+- [OpenAI API: Choose a Model for the Price of the Work](openai-api-model-choice.md) (OpenAI model choice)
+- [OpenAI API: Tracking Spend](openai-api-tracking-spend.md) (OpenAI spend tracking)

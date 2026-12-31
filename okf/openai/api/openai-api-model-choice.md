@@ -104,9 +104,9 @@ A prompt of 800 tokens is below the 1,024-token caching minimum, so nothing in t
 - Stay when nobody can check the output and a wrong answer costs more than the tokens you save.
 - Stay when the smaller model fails often, because retries and corrections are usage too.
 
-## Where to see your figures
+## Cost Coach
 
-Cost Coach can't read OpenAI spend. The page on tracking OpenAI spend tells where to find your figures.
+Cost Coach can't read OpenAI spend.
 
 ## Sources
 
@@ -120,3 +120,8 @@ Cost Coach can't read OpenAI spend. The page on tracking OpenAI spend tells wher
 - [Deprecations](https://developers.openai.com/api/docs/deprecations)
 - [Fast mode](https://developers.openai.com/api/docs/guides/fast-mode)
 - [Ultrafast mode](https://developers.openai.com/api/docs/guides/ultrafast-mode)
+
+## See also
+
+- [OpenAI API: Prompt Caching](openai-api-prompt-caching.md) (OpenAI prompt caching)
+- [OpenAI API: Tracking Spend](openai-api-tracking-spend.md) (OpenAI spend tracking)

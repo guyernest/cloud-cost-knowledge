@@ -100,11 +100,15 @@ The example assumes:
 - A prompt below the minimum length is not cached.
 - When the prefix changes on every request, or is not reused within its lifetime, a charged write only adds cost.
 
-## Where to see your figures
+## Cost Coach
 
-Cost Coach can't read OpenAI spend. The page on tracking OpenAI spend tells where to find your figures.
+Cost Coach can't read OpenAI spend.
 
 ## Sources
 
 - [Prompt caching](https://developers.openai.com/api/docs/guides/prompt-caching)
 - [Pricing](https://developers.openai.com/api/docs/pricing)
+
+## See also
+
+- [OpenAI API: Tracking Spend](openai-api-tracking-spend.md) (OpenAI spend tracking)
