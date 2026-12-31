@@ -55,7 +55,7 @@ The Archive read and retrieval prices are for standard priority, and high priori
 
 ## 1,000 GB for a month
 
-The example assumes 1,000 GB that stay for a whole month, and it leaves out the operations.
+The example assumes 1,000 GB in East US that stay for a whole month, priced in US dollars, and it leaves out the operations.
 
 | Tier | Storing it | Reading all of it once | Both together |
 |---|---|---|---|
@@ -98,7 +98,7 @@ In this example, data that is all read once a month is cheapest in Hot.
 | GRS | LRS in the region, then a copy to a second region |
 | GZRS | ZRS in the region, then a copy to a second region |
 
-Hot data stored in the first price step costs $0.0208 per GB per month with LRS, $0.026 with ZRS and $0.0458 with GRS.
+In East US, in US dollars, hot data stored in the first price step costs $0.0208 per GB per month with LRS, $0.026 with ZRS and $0.0458 with GRS.
 
 Redundancy does not protect against deletion or overwriting, because every copy changes with it.
 
