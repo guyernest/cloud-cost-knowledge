@@ -77,13 +77,13 @@ East US, US dollars, Linux, pay-as-you-go price per hour, each size with 2 vCPUs
 | Standard_D2as_v5 | AMD | $0.086 |
 | Standard_D2ps_v6 | ARM | $0.0702 |
 
-The same Standard_D2s_v5 with Windows costs $0.188 per hour, license included.
+In East US, the same Standard_D2s_v5 with Windows costs $0.188 per hour in US dollars, license included.
 
 Their processors differ, so compare performance on your own workload before you move. Software must run on ARM before you choose an ARM size.
 
 ## A test machine that runs only when needed
 
-The example assumes a Standard_D2s_v5 with Linux that either runs all 168 hours of a week, or runs 50 of them and is deallocated for the rest.
+The example assumes a Standard_D2s_v5 with Linux in East US, priced in US dollars, that either runs all 168 hours of a week, or runs 50 of them and is deallocated for the rest.
 
 | Schedule | Compute for one week |
 |---|---|
