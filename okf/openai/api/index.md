@@ -1,0 +1,7 @@
+---
+type: "Index"
+title: "OpenAI API"
+description: "Cost guides for the OpenAI API."
+tags: ["openai", "openai-api"]
+---
+* [OpenAI API: Choose a Model for the Price of the Work](openai-api-model-choice.md) - Helps cut an OpenAI API bill by matching the model to the work and replacing models that cost more or are ending.
